@@ -26,6 +26,7 @@ internal sealed class ActionRequest
     public int? CardIndex { get; set; }
     public int? CardCid { get; set; }
     public string? Tool { get; set; }
+    public string? Mode { get; set; }
 }
 
 internal sealed class ActionOutcome

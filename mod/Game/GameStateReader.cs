@@ -47,6 +47,8 @@ internal static partial class GameStateReader
         var chest = BuildChestPayload(screenContext);
         var modal = BuildModalPayload();
         var gameOver = BuildGameOverPayload(screenContext, runState);
+        var singleplayerMenu = BuildSingleplayerMenuPayload(screenContext);
+        var characterSelect = BuildCharacterSelectPayload(screenContext);
         var actionDescriptors = BuildActionDescriptors(screenContext, screen, runState, combatState, inCombat, shop, rest, eventPayload, reward, selection, relicSelection, chest);
         var actionNames = actionDescriptors
             .Select(descriptor => TryRead(() => descriptor["name"]?.ToString(), null))
@@ -76,9 +78,9 @@ internal static partial class GameStateReader
             ["shop"] = shop,
             ["selection"] = selection,
             ["relic_selection"] = relicSelection,
-            ["character_select"] = null,
+            ["character_select"] = characterSelect,
             ["timeline"] = null,
-            ["singleplayer_menu"] = null,
+            ["singleplayer_menu"] = singleplayerMenu,
             ["unlock"] = null,
             ["chest"] = chest,
             ["event"] = eventPayload,
@@ -570,10 +572,15 @@ internal static partial class GameStateReader
             case "NMainMenu":
             case "NSubmenu":
             case "NLogoAnimation":
+                return "MAIN_MENU";
             case "NSingleplayerSubmenu":
+                return "SINGLEPLAYER_MENU";
             case "NCharacterSelectScreen":
             case "NCustomRunScreen":
-                return typeName is "NCharacterSelectScreen" or "NCustomRunScreen" ? "CHARACTER_SELECT" : "MAIN_MENU";
+                return "CHARACTER_SELECT";
+            case "NBlitzScreen":
+            case "NDreadScreen":
+                return "CHARACTER_SELECT";
             case "NMapScreen":
             case "NMapRoom":
                 return "MAP";

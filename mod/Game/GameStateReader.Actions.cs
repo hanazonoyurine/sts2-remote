@@ -42,6 +42,51 @@ internal static partial class GameStateReader
             return actions.ToArray();
         }
 
+        if (CanOpenSingleplayerMenu(screenContext))
+        {
+            actions.Add(Descriptor("open_singleplayer_menu"));
+        }
+
+        if (CanChooseSingleplayerMode(screenContext))
+        {
+            actions.Add(Descriptor("choose_singleplayer_mode", requiresIndex: true));
+        }
+
+        if (screen == "MAIN_MENU" && CanOpenCharacterSelect(screenContext))
+        {
+            actions.Add(Descriptor("open_character_select"));
+        }
+
+        if (CanCloseMainMenuSubmenu(screenContext))
+        {
+            actions.Add(Descriptor("close_main_menu_submenu"));
+        }
+
+        if (CanSelectCharacter(screenContext))
+        {
+            actions.Add(Descriptor("select_character", requiresIndex: true));
+        }
+
+        if (CanEmbark(screenContext))
+        {
+            actions.Add(Descriptor("embark"));
+        }
+
+        if (CanUnready(screenContext))
+        {
+            actions.Add(Descriptor("unready"));
+        }
+
+        if (CanIncreaseAscension(screenContext))
+        {
+            actions.Add(Descriptor("increase_ascension"));
+        }
+
+        if (CanDecreaseAscension(screenContext))
+        {
+            actions.Add(Descriptor("decrease_ascension"));
+        }
+
         if (CanSaveAndQuit(screenContext, runState))
         {
             actions.Add(Descriptor("save_and_quit"));
