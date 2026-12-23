@@ -554,6 +554,11 @@ internal static partial class GameStateReader
 
     public static string ResolveScreen(IScreenContext? screenContext)
     {
+        if (GetOpenModal() != null)
+        {
+            return "MODAL";
+        }
+
         if (screenContext == null)
         {
             return "UNKNOWN";

@@ -147,6 +147,84 @@ internal static partial class ActionService
         return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }
 
+    private static async Task<ActionOutcome> ExecuteAbandonRunAsync()
+    {
+        var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (currentScreen is not NMainMenu mainMenu)
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "abandon_run", screen });
+        }
+        var button = mainMenu.GetNodeOrNull<NMainMenuTextButton>("MainMenuTextButtons/AbandonRunButton");
+        if (button == null || !GodotObject.IsInstanceValid(button) || !button.IsVisibleInTree() || !button.IsEnabled)
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "abandon_run", screen });
+        }
+        button.ForceClick();
+        var stable = await WaitForModalOpenAsync(TimeSpan.FromSeconds(10));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<ActionOutcome> ExecuteConfirmModalAsync()
+    {
+        return await ExecuteModalButtonAsync("confirm_modal", isConfirm: true);
+    }
+
+    private static async Task<ActionOutcome> ExecuteDismissModalAsync()
+    {
+        return await ExecuteModalButtonAsync("dismiss_modal", isConfirm: false);
+    }
+
+    private static async Task<ActionOutcome> ExecuteModalButtonAsync(string actionName, bool isConfirm)
+    {
+        var previousModal = GameStateReader.GetOpenModal();
+        var screen = GameStateReader.ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen());
+        if (previousModal == null)
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = actionName, screen });
+        }
+
+        var button = isConfirm ? GameStateReader.GetModalConfirmButton() : GameStateReader.GetModalCancelButton();
+        if (button == null)
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = actionName, screen });
+        }
+
+        button.ForceClick();
+        var stable = await WaitForModalClosedAsync(previousModal, TimeSpan.FromSeconds(2));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<bool> WaitForModalOpenAsync(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            if (GameStateReader.GetOpenModal() != null)
+            {
+                return true;
+            }
+        }
+        return GameStateReader.GetOpenModal() != null;
+    }
+
+    private static async Task<bool> WaitForModalClosedAsync(IScreenContext previousModal, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            var currentModal = GameStateReader.GetOpenModal();
+            if (currentModal == null || !ReferenceEquals(currentModal, previousModal))
+            {
+                return true;
+            }
+        }
+        var lastModal = GameStateReader.GetOpenModal();
+        return lastModal == null || !ReferenceEquals(lastModal, previousModal);
+    }
+
     private static async Task<ActionOutcome> ExecuteChooseMapNodeAsync(ActionRequest request)
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();

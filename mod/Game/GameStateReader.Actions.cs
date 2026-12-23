@@ -29,6 +29,19 @@ internal static partial class GameStateReader
     {
         var actions = new List<Dictionary<string, object?>>();
 
+        if (GetOpenModal() != null)
+        {
+            if (GetModalConfirmButton() != null)
+            {
+                actions.Add(Descriptor("confirm_modal"));
+            }
+            if (GetModalCancelButton() != null)
+            {
+                actions.Add(Descriptor("dismiss_modal"));
+            }
+            return actions.ToArray();
+        }
+
         if (CanSaveAndQuit(screenContext, runState))
         {
             actions.Add(Descriptor("save_and_quit"));
@@ -48,6 +61,11 @@ internal static partial class GameStateReader
                     if (continueButton != null && GodotObject.IsInstanceValid(continueButton) && continueButton.IsVisibleInTree() && continueButton.IsEnabled)
                     {
                         actions.Add(Descriptor("continue_run"));
+                    }
+                    var abandonButton = mainMenu.GetNodeOrNull<NMainMenuTextButton>("MainMenuTextButtons/AbandonRunButton");
+                    if (abandonButton != null && GodotObject.IsInstanceValid(abandonButton) && abandonButton.IsVisibleInTree() && abandonButton.IsEnabled)
+                    {
+                        actions.Add(Descriptor("abandon_run"));
                     }
                 }
                 break;

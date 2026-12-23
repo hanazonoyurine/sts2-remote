@@ -628,9 +628,120 @@ internal static partial class GameStateReader
         return null;
     }
 
+    public static IScreenContext? GetOpenModal()
+    {
+        return NModalContainer.Instance?.OpenModal;
+    }
+
+    public static NButton? GetModalConfirmButton()
+    {
+        return FindModalButton(isConfirm: true);
+    }
+
+    public static NButton? GetModalCancelButton()
+    {
+        return FindModalButton(isConfirm: false);
+    }
+
+    private static NButton? FindModalButton(bool isConfirm)
+    {
+        if (GetOpenModal() is not Node modalNode)
+        {
+            return null;
+        }
+
+        if (modalNode is NVerticalPopup verticalPopup)
+        {
+            var typedButton = isConfirm ? verticalPopup.YesButton : verticalPopup.NoButton;
+            if (IsUsableModalButton(typedButton))
+            {
+                return typedButton;
+            }
+        }
+
+        var paths = isConfirm
+            ? new[] { "VerticalPopup/YesButton", "YesButton", "%YesButton", "ConfirmButton", "%ConfirmButton", "%Confirm", "%AcknowledgeButton", "OkButton", "%OkButton", "OKButton" }
+            : new[] { "VerticalPopup/NoButton", "NoButton", "%NoButton", "CancelButton", "%CancelButton", "%BackButton", "BackButton" };
+        foreach (var path in paths)
+        {
+            var button = modalNode.GetNodeOrNull<NButton>(path);
+            if (IsUsableModalButton(button))
+            {
+                return button;
+            }
+        }
+
+        var usableButtons = FindDescendants<NButton>(modalNode).Where(IsUsableModalButton).ToArray();
+        if (isConfirm)
+        {
+            var namedConfirm = usableButtons.FirstOrDefault(button =>
+                ModalButtonNameContains(button, "Yes", "Confirm", "Acknowledge", "Ok", "Okay", "Continue", "Accept", "RightArrow"));
+            if (namedConfirm != null)
+            {
+                return namedConfirm;
+            }
+            if (usableButtons.Length == 1 &&
+                !ModalButtonNameContains(usableButtons[0], "No", "Cancel", "Back", "Dismiss", "Close"))
+            {
+                return usableButtons[0];
+            }
+        }
+        else
+        {
+            var namedDismiss = usableButtons.FirstOrDefault(button =>
+                ModalButtonNameContains(button, "No", "Cancel", "Back", "Dismiss", "Close"));
+            if (namedDismiss != null)
+            {
+                return namedDismiss;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsUsableModalButton(NButton? button)
+    {
+        return button != null &&
+               GodotObject.IsInstanceValid(button) &&
+               button.IsEnabled &&
+               button.IsVisibleInTree();
+    }
+
+    private static bool ModalButtonNameContains(NButton button, params string[] tokens)
+    {
+        var name = button.Name.ToString();
+        return tokens.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? GetButtonLabel(NButton? button)
+    {
+        if (button == null)
+        {
+            return null;
+        }
+
+        return TryRead<string?>(() => button.GetNodeOrNull<Label>("Label")?.Text, null) ?? button.Name.ToString();
+    }
+
     private static Dictionary<string, object?>? BuildModalPayload()
     {
-        return null;
+        var modal = GetOpenModal();
+        if (modal == null)
+        {
+            return null;
+        }
+
+        var confirmButton = GetModalConfirmButton();
+        var cancelButton = GetModalCancelButton();
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["type_name"] = modal.GetType().Name,
+            ["underlying_screen"] = null,
+            ["can_confirm"] = confirmButton != null,
+            ["can_dismiss"] = cancelButton != null,
+            ["confirm_label"] = GetButtonLabel(confirmButton),
+            ["dismiss_label"] = GetButtonLabel(cancelButton)
+        };
     }
 
     private static Dictionary<string, object?>? BuildGameOverPayload(IScreenContext? currentScreen, RunState? runState)
