@@ -225,7 +225,7 @@ internal static partial class GameStateReader
                     ["index"] = index++,
                     ["relic_id"] = TryRead(() => relic.Id.Entry, ""),
                     ["name"] = TryRead(() => relic.Title.GetFormattedText(), ""),
-                    ["description"] = TryRead(() => relic.DynamicDescription, null),
+                    ["description"] = TryRead(() => relic.DynamicDescription?.GetRawText(), null),
                     ["stack"] = TryRead(() => relic.ShowCounter ? relic.DisplayAmount : (int?)null, null),
                     ["is_melted"] = TryRead(() => relic.IsMelted, false)
                 });
@@ -253,7 +253,7 @@ internal static partial class GameStateReader
                     ["index"] = index++,
                     ["potion_id"] = potion?.Id.Entry,
                     ["name"] = potion?.Title.GetFormattedText(),
-                    ["description"] = potion == null ? null : TryRead(() => potion.DynamicDescription, null),
+                    ["description"] = potion == null ? null : TryRead(() => potion.DynamicDescription?.GetRawText(), null),
                     ["rarity"] = potion?.Rarity.ToString(),
                     ["occupied"] = potion != null,
                     ["usage"] = potion?.Usage.ToString(),
