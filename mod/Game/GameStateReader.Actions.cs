@@ -29,9 +29,14 @@ internal static partial class GameStateReader
     {
         var actions = new List<Dictionary<string, object?>>();
 
-        if (runState != null)
+        if (CanSaveAndQuit(screenContext, runState))
         {
             actions.Add(Descriptor("save_and_quit"));
+        }
+
+        if (CanQuickSl(screenContext, runState))
+        {
+            actions.Add(Descriptor("quick_sl"));
         }
 
         switch (screen)

@@ -105,6 +105,7 @@ internal static partial class ActionService
             "remove_card_at_shop" => ExecuteRemoveCardAtShopAsync(),
             "proceed" => ExecuteProceedAsync(),
             "save_and_quit" => ExecuteSaveAndQuitAsync(),
+            "quick_sl" => ExecuteQuickSlAsync(),
             "continue_run" => ExecuteContinueRunAsync(),
             "choose_map_node" => ExecuteChooseMapNodeAsync(request),
             "play_card" => ExecutePlayCardAsync(request),

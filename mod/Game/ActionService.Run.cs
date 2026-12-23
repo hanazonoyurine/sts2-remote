@@ -129,11 +129,6 @@ internal static partial class ActionService
         return false;
     }
 
-    private static Task<ActionOutcome> ExecuteSaveAndQuitAsync()
-    {
-        throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "save_and_quit" });
-    }
-
     private static async Task<ActionOutcome> ExecuteContinueRunAsync()
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();

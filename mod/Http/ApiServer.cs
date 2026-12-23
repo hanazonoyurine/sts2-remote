@@ -77,6 +77,14 @@ internal sealed class ApiServer
         _running = false;
         try
         {
+            EventStreamService.Instance.Shutdown();
+        }
+        catch
+        {
+            // ignore
+        }
+        try
+        {
             _cts?.Cancel();
         }
         catch
@@ -220,6 +228,26 @@ internal sealed class ApiServer
                     await WriteOkAsync(response, snapshot).ConfigureAwait(false);
                     return;
                 }
+                case "/events/stream":
+                {
+                    await HandleEventsStreamAsync(response, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                case "/resources/manifest":
+                {
+                    var manifest = await ResourceService.Instance.GetManifestAsync().ConfigureAwait(false);
+                    await WriteOkAsync(response, manifest).ConfigureAwait(false);
+                    return;
+                }
+                case "/resources/asset":
+                {
+                    var key = request.QueryString["key"] ?? string.Empty;
+                    var (bytes, cacheHit) = await ResourceService.Instance.GetAssetAsync(key, cancellationToken).ConfigureAwait(false);
+                    response.Headers["X-Sts2-Cache"] = cacheHit ? "hit" : "miss";
+                    response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+                    await WriteBytesAsync(response, 200, "image/webp", bytes).ConfigureAwait(false);
+                    return;
+                }
                 case "/actions":
                 {
                     var payload = await GameThread.RunAsync(
@@ -279,6 +307,71 @@ internal sealed class ApiServer
                 // ignore
             }
         }
+    }
+
+    private static async Task HandleEventsStreamAsync(HttpListenerResponse response, CancellationToken cancellationToken)
+    {
+        response.StatusCode = 200;
+        response.ContentType = "text/event-stream; charset=utf-8";
+        response.SendChunked = true;
+        response.KeepAlive = true;
+        response.Headers["Cache-Control"] = "no-cache";
+        response.Headers["X-Accel-Buffering"] = "no";
+
+        var subscriber = EventStreamService.Instance.Subscribe();
+        using var heartbeat = new System.Threading.Timer(
+            _ =>
+            {
+                try
+                {
+                    subscriber.TryEnqueue(": heartbeat\n\n");
+                }
+                catch
+                {
+                    // connection is already closing
+                }
+            },
+            null,
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromSeconds(15));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, subscriber.AbortToken);
+        try
+        {
+            await WriteSseChunkAsync(response, ": stream opened\n\n", linked.Token).ConfigureAwait(false);
+            await foreach (var frame in subscriber.Reader.ReadAllAsync(linked.Token).ConfigureAwait(false))
+            {
+                await WriteSseChunkAsync(response, frame, linked.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // client disconnected or server stopping
+        }
+        catch (Exception ex) when (ex is IOException or HttpListenerException or ObjectDisposedException)
+        {
+            // client disconnected
+        }
+        finally
+        {
+            heartbeat.Dispose();
+            EventStreamService.Instance.Unsubscribe(subscriber);
+        }
+    }
+
+    private static async Task WriteSseChunkAsync(HttpListenerResponse response, string text, CancellationToken cancellationToken)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        await response.OutputStream.WriteAsync(bytes.AsMemory(), cancellationToken).ConfigureAwait(false);
+        await response.OutputStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteBytesAsync(HttpListenerResponse response, int statusCode, string contentType, byte[] bytes)
+    {
+        response.StatusCode = statusCode;
+        response.ContentType = contentType;
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+        await response.OutputStream.FlushAsync().ConfigureAwait(false);
     }
 
     private static async Task HandleActionAsync(HttpListenerRequest request, HttpListenerResponse response)
