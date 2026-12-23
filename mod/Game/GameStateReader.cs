@@ -126,7 +126,7 @@ internal static partial class GameStateReader
             ["api_host"] = "127.0.0.1",
             ["api_port"] = ModInfo.DefaultPort,
             ["process_id"] = Environment.ProcessId,
-            ["capabilities"] = new[] { "health", "state", "actions", "snapshot", "action", "events", "resources" }
+            ["capabilities"] = new[] { "health", "state", "actions", "snapshot", "action", "events", "resources", "data", "save", "game" }
         };
     }
 

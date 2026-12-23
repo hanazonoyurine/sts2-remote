@@ -2,7 +2,7 @@
 
 为 `sts2-web` 提供独立实现的轻量本地遥控 Mod。目标是把「游戏内数据/动作接口」做成可单独开源、可独立构建安装的组件，不依赖也没有复用旧 `STS2AIAgent` 分支的源码。
 
-当前处于 **阶段三：快速 SL、事件流与资源按需提取**。
+当前处于 **阶段四：与 `sts2-web` 联调并替换旧 Mod 依赖**（联调已完成，下一步整理独立开源发布）。
 
 ## 当前能力
 
@@ -14,6 +14,11 @@
 - `GET /events/stream`：SSE 事件流（`session_started` → `stream_ready`、`screen_changed`、`combat_started` / `combat_ended`、`combat_turn_changed`、`available_actions_changed`、`event_state_changed`、`state_changed`；15 秒心跳 `: heartbeat`；无订阅者时不轮询）
 - `GET /resources/manifest`：从 `SlayTheSpire2.pck` 生成/读取资源清单（`format=webp`，共 2888 项，key 为源路径去扩展名，条目含 `width` / `height` / `size`）
 - `GET /resources/asset?key=<key>`：按需提取贴图并返回 `image/webp`（磁盘缓存，二次请求命中；`X-Sts2-Cache: miss|hit`）
+- `GET /data/{collection}`：从运行时 `ModelDb` / 本地化表导出网页所需元数据，支持 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，结果按集合缓存
+  - `cards` 含本地化描述、`description_raw`、动态变量、关键词/标签，以及升级前后预览（已满级为 `null`）
+  - `localization` 导出 `{ language, tables }`，覆盖游戏内 46 张本地化表；`ancient-dialogues` 从 `ancients` 表按台词 key 汇总
+- `GET /save?path=<json.path>`：按路径查询当前 `current_run.save`（支持重复 `path` 参数，已处理 Godot `user://` 到系统路径的转换），供网页读取先古图标、地图历史等字段
+- `GET /game/status`：向前端提供 `running` / `api_ready` 状态；`POST /game/launch` 返回 `already_running`；`POST /game/close` 通过 Godot `SceneTree.Quit()` 正常关闭游戏
 - 仅监听 `127.0.0.1:8080`，拒绝带 `Origin` 或跨站 `Sec-Fetch-Site` 的浏览器请求；供本地 Node 网关（`sts2-web/server.mjs`）转发
 
 状态包中 `run` 提供角色、楼层、生命、金币、牌组、遗物、药水（含 `can_use` / `can_discard` / 目标信息）、玩家摘要；`map` 提供节点与连接关系；`combat` 提供手牌（含 `combat_card_id`、目标与可打性）、敌人意图、行动可用性；商店、事件、休息、奖励、选择与宝箱均返回实时结构。
@@ -22,6 +27,12 @@
 
 - `quick_sl`：仅单人进行中的对局可用；等待最新自动存档落盘，读取 `current_run.save` 并在原地重载（淡出 → 清理运行状态 → 恢复存档 → 淡入），不回到主菜单。实测结束回合后的 `turn=2, hp=63` 可恢复到 `turn=1, hp=74`。
 - `save_and_quit`：仅单人进行中的对局可用；停止音乐并返回主菜单，与暂停菜单的保存退出走同一套清理流程。
+
+### 网页端联调
+
+- `sts2-web` 的经典界面、伪装界面（`agent.html`）均已切换到本 Mod 的接口，不再依赖旧 `STS2AIAgent` 的静态数据服务。
+- 原画模式优先读取 `GET /resources/manifest` 并通过 `GET /resources/asset?key=...` 按需加载；Mod 不可用时回退到 `sts2-web` 本地静态清单。
+- Node 网关 `server.mjs` 在 Mod 未运行时自行响应 `/api/game/status` 与 `/api/game/launch`（通过 Steam 启动），游戏运行时把 `/api/game/close` 转发给 Mod；代理会透传 `Cache-Control` 与 `X-Sts2-Cache`。
 
 ### 资源提取
 
@@ -101,7 +112,8 @@ tools/build_pck.py     生成单文件 mod_manifest.json 的 Godot 4.5 PCK
 2. ✅ 只读 MVP：`/health`、`/state`、`/state?view=compact`
 3. ✅ 操作 MVP：`POST /action`、`/snapshot`、`/actions` 真实动作清单、完整商店/战斗/房间状态与错误对象、幂等缓存
 4. ✅ 快速 SL、事件流 `/events/stream`、资源 manifest 与按需提取缓存
-5. 替换现有 Mod，与 `sts2-web` 联调并整理开源发布
+5. ✅ 替换现有 Mod，与 `sts2-web` 联调（数据导出、存档查询、游戏启停接口、原画按需加载）
+6. 整理独立开源发布（许可证、发布文件与说明）
 
 ## 许可证
 

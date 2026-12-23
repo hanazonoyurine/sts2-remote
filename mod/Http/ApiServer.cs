@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Nodes;
 using Sts2Remote.Core;
 using Sts2Remote.Game;
 
@@ -177,6 +178,21 @@ internal sealed class ApiServer
                     await HandleActionAsync(request, response).ConfigureAwait(false);
                     return;
                 }
+                if (path == "/game/launch")
+                {
+                    await WriteOkAsync(response, new Dictionary<string, object?>
+                    {
+                        ["status"] = "already_running",
+                        ["running"] = true,
+                        ["api_ready"] = true
+                    }).ConfigureAwait(false);
+                    return;
+                }
+                if (path == "/game/close")
+                {
+                    await HandleGameCloseAsync(response).ConfigureAwait(false);
+                    return;
+                }
                 response.AddHeader("Allow", "GET");
                 await WriteErrorAsync(response, 405, "method_not_allowed", $"POST is not supported for {path}.").ConfigureAwait(false);
                 return;
@@ -228,6 +244,28 @@ internal sealed class ApiServer
                     await WriteOkAsync(response, snapshot).ConfigureAwait(false);
                     return;
                 }
+                case "/game/status":
+                {
+                    var health = await GameThread.RunAsync(
+                        GameStateReader.BuildHealth,
+                        TimeSpan.FromSeconds(2),
+                        "game/status").ConfigureAwait(false);
+                    health["running"] = true;
+                    health["api_ready"] = true;
+                    health["status"] = "running";
+                    await WriteOkAsync(response, health).ConfigureAwait(false);
+                    return;
+                }
+                case "/save":
+                {
+                    var paths = request.QueryString.GetValues("path") ?? Array.Empty<string>();
+                    var values = await GameThread.RunAsync(
+                        () => SaveQueryService.Query(paths),
+                        TimeSpan.FromSeconds(5),
+                        "save").ConfigureAwait(false);
+                    await WriteOkAsync(response, values).ConfigureAwait(false);
+                    return;
+                }
                 case "/events/stream":
                 {
                     await HandleEventsStreamAsync(response, cancellationToken).ConfigureAwait(false);
@@ -274,6 +312,19 @@ internal sealed class ApiServer
                 }
                 default:
                 {
+                    if (path.StartsWith("/data/", StringComparison.Ordinal))
+                    {
+                        var collection = path["/data/".Length..];
+                        if (collection.Length > 0 && !collection.Contains('/'))
+                        {
+                            var data = await GameThread.RunAsync(
+                                () => DataExportService.GetCollection(collection),
+                                TimeSpan.FromSeconds(20),
+                                $"data/{collection}").ConfigureAwait(false);
+                            await WriteOkAsync(response, data).ConfigureAwait(false);
+                            return;
+                        }
+                    }
                     await WriteErrorAsync(response, 404, "not_found", $"No route for {path}").ConfigureAwait(false);
                     return;
                 }
@@ -372,6 +423,35 @@ internal sealed class ApiServer
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
         await response.OutputStream.FlushAsync().ConfigureAwait(false);
+    }
+
+    private static async Task HandleGameCloseAsync(HttpListenerResponse response)
+    {
+        await WriteOkAsync(response, new Dictionary<string, object?>
+        {
+            ["status"] = "closed",
+            ["forced"] = false
+        }).ConfigureAwait(false);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(300).ConfigureAwait(false);
+                await GameThread.RunAsync(
+                    () =>
+                    {
+                        var game = NGame.Instance;
+                        game?.GetTree()?.Quit();
+                        return true;
+                    },
+                    TimeSpan.FromSeconds(2),
+                    "game/close").ConfigureAwait(false);
+            }
+            catch
+            {
+                // The HTTP response has already been sent; a failed quit leaves the game running.
+            }
+        });
     }
 
     private static async Task HandleActionAsync(HttpListenerRequest request, HttpListenerResponse response)
