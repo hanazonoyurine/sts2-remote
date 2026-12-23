@@ -750,11 +750,125 @@ internal static partial class GameStateReader
         {
             return null;
         }
+
+        var player = runState == null ? null : TryRead(() => LocalContext.GetMe((IPlayerCollection)runState), null);
+        var continueButton = GetGameOverContinueButton(currentScreen);
+        var mainMenuButton = GetGameOverMainMenuButton(currentScreen);
+        var canReturnToMainMenu = IsGameOverButtonReady(mainMenuButton);
+        var canContinue = IsGameOverButtonReady(continueButton) && !canReturnToMainMenu;
+        var phase = canReturnToMainMenu
+            ? "summary_ready"
+            : canContinue
+                ? "intro"
+                : "summary_animating";
+        var isVictory = TryRead<bool>(() => RunManager.Instance.History?.Win ?? false, false) ||
+                        TryRead<bool>(() => runState?.CurrentRoom?.IsVictoryRoom ?? false, false);
+
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["is_game_over"] = true,
-            ["can_continue"] = false
+            ["is_victory"] = isVictory,
+            ["victory"] = isVictory,
+            ["floor"] = runState?.TotalFloor,
+            ["character_id"] = TryRead(() => player?.Character.Id.Entry, null),
+            ["phase"] = phase,
+            ["can_continue"] = canContinue,
+            ["can_return_to_main_menu"] = canReturnToMainMenu,
+            ["showing_summary"] = TryRead(() => mainMenuButton?.Visible == true, false),
+            ["waiting_for_other_players"] = IsWaitingForOtherPlayers(currentScreen),
+            ["save_status"] = canReturnToMainMenu ? "verified" : "pending",
+            ["save_verified"] = canReturnToMainMenu,
+            ["save_error"] = null
         };
+    }
+
+    public static NGameOverContinueButton? GetGameOverContinueButton(IScreenContext? currentScreen)
+    {
+        return (currentScreen as NGameOverScreen)?.GetNodeOrNull<NGameOverContinueButton>("%ContinueButton");
+    }
+
+    public static NReturnToMainMenuButton? GetGameOverMainMenuButton(IScreenContext? currentScreen)
+    {
+        return (currentScreen as NGameOverScreen)?.GetNodeOrNull<NReturnToMainMenuButton>("%MainMenuButton");
+    }
+
+    public static bool IsGameOverButtonReady(NButton? button)
+    {
+        return button != null &&
+               GodotObject.IsInstanceValid(button) &&
+               button.IsVisibleInTree() &&
+               button.IsEnabled;
+    }
+
+    public static bool CanReturnToMainMenu(IScreenContext? currentScreen)
+    {
+        return IsGameOverButtonReady(GetGameOverMainMenuButton(currentScreen));
+    }
+
+    public static bool CanContinueGameOver(IScreenContext? currentScreen)
+    {
+        return IsGameOverButtonReady(GetGameOverContinueButton(currentScreen)) &&
+               !CanReturnToMainMenu(currentScreen);
+    }
+
+    public static bool IsGameOverSummaryStarted(IScreenContext? currentScreen)
+    {
+        if (currentScreen is not NGameOverScreen gameOver)
+        {
+            return false;
+        }
+        if (TryRead(() => GetGameOverMainMenuButton(gameOver)?.Visible == true, false))
+        {
+            return true;
+        }
+        return TryRead(() =>
+        {
+            var field = typeof(NGameOverScreen).GetField(
+                "_isAnimatingSummary",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            return field?.GetValue(gameOver) is true;
+        }, false);
+    }
+
+    public static CanvasItem? GetWaitingForOtherPlayersOverlay(IScreenContext? currentScreen)
+    {
+        if (currentScreen is not NGameOverScreen gameOver)
+        {
+            return null;
+        }
+        foreach (var path in new[] { "%WaitingForOtherPlayers", "WaitingForOtherPlayers" })
+        {
+            var node = gameOver.GetNodeOrNull<CanvasItem>(path);
+            if (node != null)
+            {
+                return node;
+            }
+        }
+        return FindDescendants<CanvasItem>(gameOver).FirstOrDefault(node =>
+            GodotObject.IsInstanceValid(node) &&
+            node.Name.ToString().Contains("WaitingForOtherPlayers", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsWaitingForOtherPlayers(IScreenContext? currentScreen)
+    {
+        var overlay = GetWaitingForOtherPlayersOverlay(currentScreen);
+        return overlay != null && overlay.IsVisibleInTree();
+    }
+
+    public static bool HideWaitingForOtherPlayers(IScreenContext? currentScreen)
+    {
+        if (currentScreen is not NGameOverScreen gameOver)
+        {
+            return false;
+        }
+        var hidden = false;
+        var overlay = GetWaitingForOtherPlayersOverlay(gameOver);
+        if (overlay != null && overlay.Visible)
+        {
+            overlay.Visible = false;
+            hidden = true;
+        }
+        return hidden || !IsWaitingForOtherPlayers(gameOver);
     }
 
     private static IEnumerable<T> FindDescendants<T>(Node root) where T : Node

@@ -87,6 +87,29 @@ internal static partial class GameStateReader
             actions.Add(Descriptor("decrease_ascension"));
         }
 
+        if (CanSwitchProfile(screenContext))
+        {
+            actions.Add(Descriptor("switch_profile", requiresIndex: true));
+        }
+
+        var gameOver = BuildGameOverPayload(screenContext, runState);
+        if (gameOver != null)
+        {
+            if (gameOver["waiting_for_other_players"] is true)
+            {
+                actions.Add(Descriptor("dismiss_game_over_wait"));
+            }
+            if (CanReturnToMainMenu(screenContext))
+            {
+                actions.Add(Descriptor("return_to_main_menu"));
+            }
+            if ((gameOver["can_continue"] is true || GetGameOverContinueButton(screenContext) != null) &&
+                !CanReturnToMainMenu(screenContext))
+            {
+                actions.Add(Descriptor("continue_game_over"));
+            }
+        }
+
         if (CanSaveAndQuit(screenContext, runState))
         {
             actions.Add(Descriptor("save_and_quit"));

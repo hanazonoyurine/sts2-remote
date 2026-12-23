@@ -5,8 +5,10 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Saves;
 using Sts2Remote.Core;
 
 namespace Sts2Remote.Game;
@@ -444,5 +446,234 @@ internal static partial class ActionService
         }
         var finalScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         return !ReferenceEquals(finalScreen, submenu) || !stack.SubmenusOpen;
+    }
+
+    private static async Task<ActionOutcome> ExecuteSwitchProfileAsync(ActionRequest request)
+    {
+        var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (!GameStateReader.CanSwitchProfile(currentScreen))
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+            {
+                action = "switch_profile",
+                screen
+            });
+        }
+
+        if (request.OptionIndex is not int profileId || profileId is < 1 or > 3)
+        {
+            throw new ApiException(400, "invalid_request", "switch_profile requires option_index in the range 1..3.", new
+            {
+                action = "switch_profile"
+            });
+        }
+
+        var game = NGame.Instance;
+        if (game == null || !GodotObject.IsInstanceValid(game))
+        {
+            throw new ApiException(503, "state_unavailable", "Game instance is unavailable.", new
+            {
+                action = "switch_profile",
+                screen
+            }, retryable: true);
+        }
+
+        NMainMenu? initialMainMenu = null;
+        if (SaveManager.Instance.CurrentProfileId != profileId)
+        {
+            initialMainMenu = currentScreen as NMainMenu;
+            SaveManager.Instance.SwitchProfileId(profileId);
+            var prefsReadResult = SaveManager.Instance.InitPrefsData();
+            var progressReadResult = SaveManager.Instance.InitProgressData();
+            game.ReloadMainMenu();
+            game.CheckShowSaveFileError(
+                progressReadResult,
+                prefsReadResult,
+                new ReadSaveResult<SettingsSave>(new SettingsSave()));
+        }
+
+        var stable = await WaitForProfileSwitchAsync(initialMainMenu, profileId, TimeSpan.FromSeconds(15));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<bool> WaitForProfileSwitchAsync(NMainMenu? initialMainMenu, int profileId, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+            if (SaveManager.Instance.CurrentProfileId == profileId &&
+                currentScreen is NMainMenu mainMenu &&
+                (initialMainMenu == null || !ReferenceEquals(mainMenu, initialMainMenu)) &&
+                GodotObject.IsInstanceValid(mainMenu) &&
+                mainMenu.IsInsideTree() &&
+                mainMenu.IsVisibleInTree() &&
+                mainMenu.SubmenuStack?.SubmenusOpen != true)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static async Task<ActionOutcome> ExecuteContinueGameOverAsync()
+    {
+        var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (currentScreen is NGameOverScreen && GameStateReader.IsWaitingForOtherPlayers(currentScreen))
+        {
+            GameStateReader.HideWaitingForOtherPlayers(currentScreen);
+            await WaitForGameOverContinueOrSummaryAsync(TimeSpan.FromSeconds(8));
+            currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+            screen = GameStateReader.ResolveScreen(currentScreen);
+        }
+
+        if (currentScreen is not NGameOverScreen gameOver)
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+            {
+                action = "continue_game_over",
+                screen
+            });
+        }
+
+        if (GameStateReader.CanReturnToMainMenu(gameOver))
+        {
+            return ActionOutcome.Completed();
+        }
+
+        if (!GameStateReader.CanContinueGameOver(gameOver) &&
+            !GameStateReader.IsGameOverSummaryStarted(gameOver))
+        {
+            await WaitForGameOverContinueOrSummaryAsync(TimeSpan.FromSeconds(8));
+            currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+            if (currentScreen is not NGameOverScreen gameOverAfterIntro)
+            {
+                throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+                {
+                    action = "continue_game_over",
+                    screen = GameStateReader.ResolveScreen(currentScreen)
+                });
+            }
+            gameOver = gameOverAfterIntro;
+            if (GameStateReader.CanReturnToMainMenu(gameOver))
+            {
+                return ActionOutcome.Completed();
+            }
+        }
+
+        if (!GameStateReader.IsGameOverSummaryStarted(gameOver))
+        {
+            var continueButton = GameStateReader.GetGameOverContinueButton(currentScreen)
+                ?? throw new ApiException(503, "state_unavailable", "Game-over continue button is unavailable.", new
+                {
+                    action = "continue_game_over",
+                    screen
+                }, retryable: true);
+            continueButton.Visible = true;
+            continueButton.ForceClick();
+        }
+
+        var stable = await WaitForGameOverSummaryReadyAsync(gameOver, TimeSpan.FromSeconds(60));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<ActionOutcome> ExecuteDismissGameOverWaitAsync()
+    {
+        var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (currentScreen is not NGameOverScreen || !GameStateReader.IsWaitingForOtherPlayers(currentScreen))
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+            {
+                action = "dismiss_game_over_wait",
+                screen
+            });
+        }
+
+        GameStateReader.HideWaitingForOtherPlayers(currentScreen);
+        var stable = await WaitForGameOverContinueOrSummaryAsync(TimeSpan.FromSeconds(8));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<ActionOutcome> ExecuteReturnToMainMenuAsync()
+    {
+        var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (currentScreen is not NGameOverScreen || !GameStateReader.CanReturnToMainMenu(currentScreen))
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+            {
+                action = "return_to_main_menu",
+                screen
+            });
+        }
+
+        var mainMenuButton = GameStateReader.GetGameOverMainMenuButton(currentScreen)
+            ?? throw new ApiException(503, "state_unavailable", "Game-over main-menu button is unavailable.", new
+            {
+                action = "return_to_main_menu",
+                screen
+            }, retryable: true);
+        mainMenuButton.ForceClick();
+        var stable = await WaitForGameOverExitAsync(TimeSpan.FromSeconds(30));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+    }
+
+    private static async Task<bool> WaitForGameOverExitAsync(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            if (ActiveScreenContext.Instance.GetCurrentScreen() is not NGameOverScreen)
+            {
+                return true;
+            }
+        }
+        return ActiveScreenContext.Instance.GetCurrentScreen() is not NGameOverScreen;
+    }
+
+    private static async Task<bool> WaitForGameOverContinueOrSummaryAsync(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+            if (GameStateReader.CanContinueGameOver(currentScreen) ||
+                GameStateReader.CanReturnToMainMenu(currentScreen) ||
+                currentScreen is not NGameOverScreen)
+            {
+                return true;
+            }
+        }
+        var last = ActiveScreenContext.Instance.GetCurrentScreen();
+        return GameStateReader.CanContinueGameOver(last) ||
+               GameStateReader.CanReturnToMainMenu(last) ||
+               last is not NGameOverScreen;
+    }
+
+    private static async Task<bool> WaitForGameOverSummaryReadyAsync(NGameOverScreen gameOver, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await GameThread.WaitForFrameAsync();
+            var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
+            if (!GodotObject.IsInstanceValid(gameOver) || !ReferenceEquals(currentScreen, gameOver))
+            {
+                return true;
+            }
+            if (GameStateReader.CanReturnToMainMenu(currentScreen))
+            {
+                return true;
+            }
+        }
+        return !GodotObject.IsInstanceValid(gameOver) ||
+               !ReferenceEquals(ActiveScreenContext.Instance.GetCurrentScreen(), gameOver) ||
+               GameStateReader.CanReturnToMainMenu(gameOver);
     }
 }
