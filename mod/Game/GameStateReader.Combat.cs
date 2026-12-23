@@ -1,3 +1,5 @@
+using System.Reflection;
+using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -7,7 +9,9 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
+using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
 using Sts2Remote.Core;
 
@@ -535,5 +539,68 @@ internal static partial class GameStateReader
             return "unplayable";
         }
         return reason.ToString();
+    }
+
+    public static NEndTurnButton? GetEndTurnButton(MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext.IScreenContext? currentScreen)
+    {
+        if (currentScreen is not NCombatRoom combatRoom || !GodotObject.IsInstanceValid(combatRoom))
+        {
+            return null;
+        }
+
+        NEndTurnButton? button = null;
+        try
+        {
+            button = combatRoom.Ui?.EndTurnButton;
+        }
+        catch
+        {
+        }
+        button ??= FindDescendants<NEndTurnButton>((Node)combatRoom).FirstOrDefault(GodotObject.IsInstanceValid);
+        return button != null && GodotObject.IsInstanceValid(button) ? button : null;
+    }
+
+    public static bool IsEndTurnButtonReady(NEndTurnButton? button)
+    {
+        if (button == null || !GodotObject.IsInstanceValid(button) || !button.IsEnabled)
+        {
+            return false;
+        }
+
+        var property = typeof(NEndTurnButton).GetProperty("CanTurnBeEnded", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        return TryRead<bool?>(() => property?.GetValue(button) is bool value ? value : null, null) is not bool canTurnBeEnded || canTurnBeEnded;
+    }
+
+    public static bool CanUndoEndTurn(
+        MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext.IScreenContext? currentScreen,
+        CombatState? combatState)
+    {
+        if (combatState == null ||
+            !TryRead(() => CombatManager.Instance.IsInProgress, false) ||
+            TryRead(() => CombatManager.Instance.IsOverOrEnding, false) ||
+            combatState.CurrentSide != CombatSide.Player)
+        {
+            return false;
+        }
+
+        if (GetOpenModal() != null || IsCapstonePageOverlay(currentScreen) || currentScreen is NUnlockScreen)
+        {
+            return false;
+        }
+
+        var me = GetLocalPlayer(combatState);
+        if (me == null || !me.Creature.IsAlive)
+        {
+            return false;
+        }
+
+        if (!TryRead(() => CombatManager.Instance.IsPlayerReadyToEndTurn(me), false) ||
+            TryRead(() => CombatManager.Instance.AllPlayersReadyToEndTurn(), false) ||
+            !TryRead(() => CombatManager.Instance.CanUnEndTurn(me), false))
+        {
+            return false;
+        }
+
+        return IsEndTurnButtonReady(GetEndTurnButton(currentScreen));
     }
 }

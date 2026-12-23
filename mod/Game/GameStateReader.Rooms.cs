@@ -199,10 +199,7 @@ internal static partial class GameStateReader
                 .OrderBy(node => node.GlobalPosition.Y)
                 .ThenBy(node => node.GlobalPosition.X)
                 .ToArray();
-            var alternatives = FindDescendants<NCardRewardAlternativeButton>((Node)cardRewardScreen)
-                .Where(node => GodotObject.IsInstanceValid(node) && node.IsVisibleInTree())
-                .OrderBy(node => node.GlobalPosition.Y)
-                .ThenBy(node => node.GlobalPosition.X)
+            var alternatives = GetCardRewardAlternativeButtons(currentScreen)
                 .Select((button, index) => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     ["index"] = index,
@@ -246,7 +243,8 @@ internal static partial class GameStateReader
 
         if (currentScreen is not NCardGridSelectionScreen &&
             currentScreen is not NChooseACardSelectionScreen &&
-            currentScreen is not NCardsViewScreen)
+            currentScreen is not NCardsViewScreen &&
+            currentScreen is not NCardPileScreen)
         {
             return null;
         }
@@ -256,7 +254,11 @@ internal static partial class GameStateReader
         {
             return null;
         }
-        var hasGridMetadata = TryGetCardGridSelectionMetadata(currentScreen, out var prefs, out var selectedCount, out var selectedSet);
+        var isViewer = currentScreen is NCardsViewScreen or NCardPileScreen;
+        CardSelectorPrefs prefs = default;
+        var selectedCount = 0;
+        var selectedSet = new HashSet<CardModel>();
+        var hasGridMetadata = !isViewer && TryGetCardGridSelectionMetadata(currentScreen, out prefs, out selectedCount, out selectedSet);
 
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -266,22 +268,24 @@ internal static partial class GameStateReader
                 NDeckTransformSelectScreen => "deck_transform_select",
                 NDeckEnchantSelectScreen => "deck_enchant_select",
                 NChooseACardSelectionScreen => "choose_card_select",
+                NCardPileScreen => "card_pile",
+                NCardsViewScreen => "cards_view",
                 _ => "deck_card_select"
             },
             ["prompt"] = GetDeckSelectionPrompt(currentScreen) ?? string.Empty,
-            ["min_select"] = hasGridMetadata ? prefs.MinSelect : 1,
-            ["max_select"] = hasGridMetadata ? prefs.MaxSelect : 1,
+            ["min_select"] = hasGridMetadata ? prefs.MinSelect : (isViewer ? 0 : 1),
+            ["max_select"] = hasGridMetadata ? prefs.MaxSelect : (isViewer ? 0 : 1),
             ["selected_count"] = hasGridMetadata ? selectedCount : 0,
             ["requires_confirmation"] = hasGridMetadata && prefs.RequireManualConfirmation,
             ["can_confirm"] = CanConfirmSelection(currentScreen),
             ["can_skip"] = CanSkipSelection(currentScreen),
             ["can_cancel"] = CanCancelSelection(currentScreen),
-            ["can_cancel_preview"] = false,
+            ["can_cancel_preview"] = CanCancelPreview(currentScreen),
             ["cards"] = cards.Select((card, index) =>
             {
                 var cardPayload = CardPayloads.Build(card);
                 cardPayload["index"] = index;
-                cardPayload["selected"] = selectedSet.Contains(card);
+                cardPayload["selected"] = hasGridMetadata && selectedSet.Contains(card);
                 return (object)cardPayload;
             }).ToArray()
         };
@@ -295,9 +299,9 @@ internal static partial class GameStateReader
         {
             return Array.Empty<CardModel>();
         }
-        if (currentScreen is NCardsViewScreen)
+        if (currentScreen is NCardsViewScreen or NCardPileScreen)
         {
-            return Array.Empty<CardModel>();
+            return GetViewerCards(currentScreen);
         }
         return FindDescendants<NCardHolder>(node)
             .Where(holder => GodotObject.IsInstanceValid(holder) && holder.IsVisibleInTree() && holder.CardModel != null)

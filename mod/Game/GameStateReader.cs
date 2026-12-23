@@ -10,7 +10,9 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
+using MegaCrit.Sts2.Core.Nodes.Screens.InspectScreens;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
@@ -583,6 +585,22 @@ internal static partial class GameStateReader
         if (screenContext is NChooseABundleSelectionScreen)
         {
             return "BUNDLE_SELECTION";
+        }
+        if (screenContext is NCardsViewScreen)
+        {
+            return "CARDS_VIEW";
+        }
+        if (screenContext is NCardPileScreen)
+        {
+            return "CARD_PILE";
+        }
+        if (screenContext is NInspectCardScreen)
+        {
+            return "CARD_INSPECT";
+        }
+        if (screenContext is NInspectRelicScreen)
+        {
+            return "RELIC_INSPECT";
         }
         switch (typeName)
         {

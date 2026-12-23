@@ -97,6 +97,16 @@ internal static partial class GameStateReader
             actions.Add(Descriptor("confirm_bundle"));
         }
 
+        if (CanCloseCardsView(screenContext))
+        {
+            actions.Add(Descriptor("close_cards_view"));
+        }
+
+        if (CanCancelPreview(screenContext))
+        {
+            actions.Add(Descriptor("cancel_preview"));
+        }
+
         if (CanOpenSingleplayerMenu(screenContext))
         {
             actions.Add(Descriptor("open_singleplayer_menu"));
@@ -243,6 +253,10 @@ internal static partial class GameStateReader
                             actions.Add(Descriptor("discard_potion", requiresIndex: true));
                         }
                     }
+                    if (CanUndoEndTurn(screenContext, combatState))
+                    {
+                        actions.Add(Descriptor("undo_end_turn"));
+                    }
                     if (usable)
                     {
                         actions.Add(Descriptor("end_turn"));
@@ -276,6 +290,10 @@ internal static partial class GameStateReader
                         if (HasItems(reward, "card_options"))
                         {
                             actions.Add(Descriptor("choose_reward_card", requiresIndex: true));
+                        }
+                        if (CanChooseRewardAlternative(screenContext))
+                        {
+                            actions.Add(Descriptor("choose_reward_alternative", requiresIndex: true));
                         }
                         actions.Add(Descriptor("skip_reward_cards"));
                     }
