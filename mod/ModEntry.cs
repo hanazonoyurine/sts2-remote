@@ -19,6 +19,7 @@ public static class ModEntry
             Log.Info($"{LogTag} initializing v{ModInfo.Version}");
             RegisterLifecycleHooks();
             GameThread.Capture();
+            WindowVisibilityService.StartHotkeyListener();
 
             if (ApiServer.Instance.Start())
             {
@@ -50,6 +51,7 @@ public static class ModEntry
     {
         try
         {
+            WindowVisibilityService.StopHotkeyListener();
             ApiServer.Instance.Stop();
         }
         catch (Exception ex)

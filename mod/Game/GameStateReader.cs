@@ -18,6 +18,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.Timeline;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using Sts2Remote.Core;
 using Sts2Remote.Game;
 
 namespace Sts2Remote.Game;
@@ -102,6 +103,7 @@ internal static partial class GameStateReader
             ["capstone"] = capstone,
             ["modal"] = modal,
             ["game_over"] = gameOver,
+            ["window"] = WindowVisibilityService.BuildPayload(),
             ["multiplayer"] = null,
             ["multiplayer_lobby"] = null
         };

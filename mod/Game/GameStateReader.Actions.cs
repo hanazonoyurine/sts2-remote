@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
+using Sts2Remote.Core;
 
 namespace Sts2Remote.Game;
 
@@ -29,6 +30,7 @@ internal static partial class GameStateReader
         Dictionary<string, object?>? chest)
     {
         var actions = new List<Dictionary<string, object?>>();
+        actions.Add(Descriptor(WindowVisibilityService.IsHidden ? "show_game_window" : "hide_game_window"));
 
         if (GetOpenModal() != null)
         {

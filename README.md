@@ -10,7 +10,7 @@
 - `GET /state` / `GET /state?view=compact`：完整状态包与紧凑视图（战斗、商店、地图、事件、休息、奖励、选择、宝箱等）
 - `GET /snapshot`：同一帧返回 `{ state, actions }`
 - `GET /actions`：当前屏幕可执行动作清单（`screen` / `actions` / `descriptors` / `available`）
-- `POST /action`：执行动作（主菜单继续、地图选点、商店开关货架/购买/移除、战斗出牌/结束回合/药水、事件/休息/宝箱/奖励/选牌、`save_and_quit` / `quick_sl` 等），支持 `client_request_id` 幂等重放与错误对象
+- `POST /action`：执行动作（主菜单继续、地图选点、商店开关货架/购买/移除、战斗出牌/结束回合/药水、事件/休息/宝箱/奖励/选牌、`save_and_quit` / `quick_sl` / `hide_game_window` 等），支持 `client_request_id` 幂等重放与错误对象
 - `GET /events/stream`：SSE 事件流（`session_started` → `stream_ready`、`screen_changed`、`combat_started` / `combat_ended`、`combat_turn_changed`、`player_action_window_opened` / `player_action_window_closed`、`route_decision_required`、`reward_decision_required`、`event_state_changed`、`actions_changed`、`state_changed`；支持 `Last-Event-ID` 头或 `?since=` 回放最近 128 条事件后再补发 `stream_ready`；15 秒心跳 `: heartbeat`；无订阅者时不轮询）
 - `GET /resources/manifest`：从 `SlayTheSpire2.pck` 生成/读取资源清单（`format=webp`，共 2888 项，key 为源路径去扩展名，条目含 `width` / `height` / `size`）
 - `GET /resources/asset?key=<key>`：按需提取贴图并返回 `image/webp`（磁盘缓存，二次请求命中；`X-Sts2-Cache: miss|hit`）
@@ -29,6 +29,14 @@
 
 - `quick_sl`：仅单人进行中的对局可用；等待最新自动存档落盘，读取 `current_run.save` 并在原地重载（淡出 → 清理运行状态 → 恢复存档 → 淡入），不回到主菜单。实测结束回合后的 `turn=2, hp=63` 可恢复到 `turn=1, hp=74`。
 - `save_and_quit`：仅单人进行中的对局可用；停止音乐并返回主菜单，与暂停菜单的保存退出走同一套清理流程。
+
+### 隐藏游戏窗口
+
+- `hide_game_window` / `show_game_window` / `toggle_game_window`：通过 Win32 `ShowWindow` 隐藏或恢复 Godot 主窗口；隐藏后进程与 HTTP/SSE 接口继续运行，任务栏和 Alt+Tab 中不再显示窗口。
+- 状态包 `window` 返回 `{ visible, hidden, hotkey, audio_muted }`，动作清单会按当前状态给出 `hide_game_window` 或 `show_game_window`。
+- 隐藏时自动静音 Master 音频总线（恢复时只撤销本次静音）；全局快捷键 `Ctrl+Alt+H` 可随时切换显示/隐藏。
+- 经典界面设置面板与伪装界面侧边栏设置均提供“隐藏游戏窗口 / 显示游戏窗口”按钮。
+- 注意：此功能只隐藏窗口，不会从任务管理器隐藏进程本体。
 
 ### 网页端联调
 
