@@ -1,0 +1,42 @@
+namespace Sts2Remote.Game;
+
+internal sealed class ApiException : Exception
+{
+    public int StatusCode { get; }
+    public string Code { get; }
+    public object? Details { get; }
+    public bool Retryable { get; }
+
+    public ApiException(int statusCode, string code, string message, object? details = null, bool retryable = false)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        Code = code;
+        Details = details;
+        Retryable = retryable;
+    }
+}
+
+internal sealed class ActionRequest
+{
+    public string? Action { get; set; }
+    public string? ClientRequestId { get; set; }
+    public int? OptionIndex { get; set; }
+    public int? TargetIndex { get; set; }
+    public int? CardIndex { get; set; }
+    public int? CardCid { get; set; }
+    public string? Tool { get; set; }
+}
+
+internal sealed class ActionOutcome
+{
+    public string Status { get; init; } = "completed";
+    public bool Stable { get; init; } = true;
+    public string Message { get; init; } = "Action completed.";
+
+    public static ActionOutcome Completed(string message = "Action completed.") =>
+        new() { Status = "completed", Stable = true, Message = message };
+
+    public static ActionOutcome Pending(string message = "Action queued but state is still transitioning.") =>
+        new() { Status = "pending", Stable = false, Message = message };
+}

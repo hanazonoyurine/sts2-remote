@@ -2,6 +2,7 @@ using System.Text.Json;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,7 +16,7 @@ using Sts2Remote.Game;
 
 namespace Sts2Remote.Game;
 
-internal static class GameStateReader
+internal static partial class GameStateReader
 {
     private static readonly HashSet<string> LoggedScreenTypes = new(StringComparer.Ordinal);
     private static readonly object ScreenLogLock = new();
@@ -34,10 +35,24 @@ internal static class GameStateReader
             ? "run_unknown"
             : TryRead(() => runState.Rng.StringSeed, "run_unknown");
 
-        var run = BuildRun(runState);
+        var run = BuildRun(runState, screenContext, combatState);
         var map = BuildMap(runState, screen == "MAP");
-        var shop = BuildShopStub(screen);
-        var combat = BuildCombatStub(screen, inCombat);
+        var shop = BuildShopPayload(screenContext);
+        var combat = BuildCombatPayload(screenContext, combatState, inCombat);
+        var rest = BuildRestPayload(screenContext, runState);
+        var eventPayload = BuildEventPayload(screenContext);
+        var reward = BuildRewardPayload(screenContext);
+        var selection = BuildSelectionPayload(screenContext);
+        var relicSelection = BuildRelicSelectionPayload(screenContext);
+        var chest = BuildChestPayload(screenContext);
+        var modal = BuildModalPayload();
+        var gameOver = BuildGameOverPayload(screenContext, runState);
+        var actionDescriptors = BuildActionDescriptors(screenContext, screen, runState, combatState, inCombat, shop, rest, eventPayload, reward, selection, relicSelection, chest);
+        var actionNames = actionDescriptors
+            .Select(descriptor => TryRead(() => descriptor["name"]?.ToString(), null))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
+        var turn = combatState == null ? (object?)null : TryRead(() => combatState.RoundNumber, 0);
 
         var view = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -52,27 +67,28 @@ internal static class GameStateReader
                 ["control_scope"] = "local_player"
             },
             ["in_combat"] = inCombat,
-            ["turn"] = null,
-            ["actions"] = Array.Empty<string>(),
+            ["turn"] = turn,
+            ["actions"] = actionDescriptors,
+            ["action_names"] = actionNames,
             ["combat"] = combat,
             ["run"] = run,
             ["map"] = map,
             ["shop"] = shop,
-            ["selection"] = null,
-            ["relic_selection"] = null,
+            ["selection"] = selection,
+            ["relic_selection"] = relicSelection,
             ["character_select"] = null,
             ["timeline"] = null,
             ["singleplayer_menu"] = null,
             ["unlock"] = null,
-            ["chest"] = null,
-            ["event"] = null,
+            ["chest"] = chest,
+            ["event"] = eventPayload,
             ["crystal_sphere"] = null,
-            ["rest"] = null,
-            ["reward"] = null,
+            ["rest"] = rest,
+            ["reward"] = reward,
             ["bundles"] = null,
             ["capstone"] = null,
-            ["modal"] = null,
-            ["game_over"] = null,
+            ["modal"] = modal,
+            ["game_over"] = gameOver,
             ["multiplayer"] = null,
             ["multiplayer_lobby"] = null
         };
@@ -110,11 +126,11 @@ internal static class GameStateReader
             ["api_host"] = "127.0.0.1",
             ["api_port"] = ModInfo.DefaultPort,
             ["process_id"] = Environment.ProcessId,
-            ["capabilities"] = new[] { "health", "state" }
+            ["capabilities"] = new[] { "health", "state", "actions", "snapshot", "action" }
         };
     }
 
-    private static Dictionary<string, object?>? BuildRun(RunState? runState)
+    private static Dictionary<string, object?>? BuildRun(RunState? runState, IScreenContext? screenContext, CombatState? combatState)
     {
         if (runState == null)
         {
@@ -157,7 +173,7 @@ internal static class GameStateReader
             ["deck"] = BuildDeck(player),
             ["relics"] = BuildRelics(player),
             ["players"] = BuildPlayers(runState, player),
-            ["potions"] = BuildPotions(player),
+            ["potions"] = BuildPotions(player, screenContext, combatState),
             ["piles"] = null
         };
     }
@@ -170,24 +186,9 @@ internal static class GameStateReader
             var result = new object[cards.Count];
             for (var i = 0; i < cards.Count; i++)
             {
-                var card = cards[i];
-                var rawText = TryRead(() => card.Description?.GetRawText() ?? "", "");
-                result[i] = new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["index"] = i,
-                    ["card_id"] = TryRead(() => card.Id.Entry, ""),
-                    ["name"] = TryRead(() => card.Title, ""),
-                    ["upgraded"] = TryRead(() => card.IsUpgraded, false),
-                    ["card_type"] = TryRead(() => card.Type.ToString(), ""),
-                    ["rarity"] = TryRead(() => card.Rarity.ToString(), ""),
-                    ["costs_x"] = TryRead(() => card.EnergyCost.CostsX, false),
-                    ["star_costs_x"] = TryRead(() => card.HasStarCostX, false),
-                    ["energy_cost"] = TryRead(() => card.EnergyCost.GetWithModifiers(CostModifiers.All), 0),
-                    ["star_cost"] = 0,
-                    ["rules_text"] = rawText,
-                    ["resolved_rules_text"] = rawText,
-                    ["dynamic_values"] = Array.Empty<object>()
-                };
+                var payload = CardPayloads.Build(cards[i]);
+                payload["index"] = i;
+                result[i] = payload;
             }
             return result;
         }
@@ -225,7 +226,7 @@ internal static class GameStateReader
         }
     }
 
-    private static object[] BuildPotions(Player player)
+    private static object[] BuildPotions(Player player, IScreenContext? screenContext, CombatState? combatState)
     {
         try
         {
@@ -233,6 +234,7 @@ internal static class GameStateReader
             var index = 0;
             foreach (var potion in player.PotionSlots)
             {
+                var requiresTarget = potion != null && PotionRequiresTarget(combatState, potion);
                 potions.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     ["index"] = index++,
@@ -243,12 +245,13 @@ internal static class GameStateReader
                     ["occupied"] = potion != null,
                     ["usage"] = potion?.Usage.ToString(),
                     ["target_type"] = potion?.TargetType.ToString(),
-                    ["is_queued"] = false,
-                    ["requires_target"] = false,
-                    ["target_index_space"] = null,
-                    ["valid_target_indices"] = Array.Empty<int>(),
-                    ["can_use"] = false,
-                    ["can_discard"] = false
+                    ["is_queued"] = TryRead(() => potion != null && potion.IsQueued, false),
+                    ["requires_target"] = requiresTarget,
+                    ["target_index_space"] = potion == null ? null : GetPotionTargetIndexSpace(combatState, potion),
+                    ["valid_target_indices"] = potion == null ? Array.Empty<int>() : GetPotionTargetIndices(combatState, potion),
+                    ["can_use"] = IsPotionUsable(screenContext, combatState, player, potion),
+                    ["can_discard"] = TryRead(() => screenContext is not MegaCrit.Sts2.Core.Nodes.Screens.CardSelection.NCardRewardSelectionScreen, true)
+                        && IsPotionDiscardable(player, potion)
                 });
             }
             return potions.ToArray();
@@ -258,6 +261,92 @@ internal static class GameStateReader
             Log.Warn($"[{ModInfo.Id}] failed to read potions: {ex.Message}");
             return Array.Empty<object>();
         }
+    }
+
+    private static bool IsPotionDiscardable(Player player, PotionModel? potion)
+    {
+        if (potion == null)
+        {
+            return false;
+        }
+        return TryRead(() => !potion.IsQueued && !potion.Owner.Creature.IsDead && player.CanUseOrRemovePotions, false);
+    }
+
+    private static bool PotionRequiresExplicitPlayerSelection(CombatState? combatState, PotionModel potion)
+    {
+        if (combatState == null || !TryRead(() => CombatManager.Instance.IsInProgress, false))
+        {
+            return false;
+        }
+        return TryRead(() => potion.Owner.RunState.Players.Count > 1 && combatState.PlayerCreatures.Count(creature => creature.IsAlive) > 1, false);
+    }
+
+    private static bool PotionRequiresTarget(CombatState? combatState, PotionModel potion)
+    {
+        return potion.TargetType switch
+        {
+            TargetType.AnyEnemy => true,
+            TargetType.AnyPlayer => PotionRequiresExplicitPlayerSelection(combatState, potion),
+            TargetType.AnyAlly => combatState != null && GetTargetablePlayerIndices(combatState, potion.Owner, allowSelf: false).Length > 0,
+            _ => false
+        };
+    }
+
+    private static bool IsPotionTargetSupported(CombatState? combatState, PotionModel potion)
+    {
+        return potion.TargetType switch
+        {
+            TargetType.AnyEnemy => GetTargetableEnemyIndices(combatState).Length > 0,
+            TargetType.AnyPlayer => PotionRequiresExplicitPlayerSelection(combatState, potion)
+                ? GetTargetablePlayerIndices(combatState, potion.Owner, allowSelf: true).Length > 0
+                : true,
+            TargetType.AnyAlly => GetTargetablePlayerIndices(combatState, potion.Owner, allowSelf: false).Length > 0,
+            _ => true
+        };
+    }
+
+    private static string? GetPotionTargetIndexSpace(CombatState? combatState, PotionModel potion)
+    {
+        return potion.TargetType switch
+        {
+            TargetType.AnyEnemy => "enemies",
+            TargetType.AnyPlayer when PotionRequiresExplicitPlayerSelection(combatState, potion) => "players",
+            TargetType.AnyAlly => "players",
+            _ => null
+        };
+    }
+
+    private static int[] GetPotionTargetIndices(CombatState? combatState, PotionModel potion)
+    {
+        if (combatState == null)
+        {
+            return Array.Empty<int>();
+        }
+        return potion.TargetType switch
+        {
+            TargetType.AnyEnemy => GetTargetableEnemyIndices(combatState),
+            TargetType.AnyPlayer when PotionRequiresExplicitPlayerSelection(combatState, potion) => GetTargetablePlayerIndices(combatState, potion.Owner, allowSelf: true),
+            TargetType.AnyAlly => GetTargetablePlayerIndices(combatState, potion.Owner, allowSelf: false),
+            _ => Array.Empty<int>()
+        };
+    }
+
+    private static bool IsPotionUsable(IScreenContext? screenContext, CombatState? combatState, Player player, PotionModel? potion)
+    {
+        if (!IsPotionDiscardable(player, potion) || potion == null)
+        {
+            return false;
+        }
+        if (!TryRead(() => potion.PassesCustomUsabilityCheck, false) || !IsPotionTargetSupported(combatState, potion))
+        {
+            return false;
+        }
+        return potion.Usage switch
+        {
+            PotionUsage.AnyTime => true,
+            PotionUsage.CombatOnly => ComputeCombatActionsUsable(screenContext, combatState, GetLocalPlayer(combatState) ?? player, out _),
+            _ => false
+        };
     }
 
     private static object[] BuildPlayers(RunState runState, Player localPlayer)
@@ -461,7 +550,9 @@ internal static class GameStateReader
         ["col"] = coord.col
     };
 
-    private static string ResolveScreen(IScreenContext? screenContext)
+    public static string ResolveCurrentScreen() => ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen());
+
+    public static string ResolveScreen(IScreenContext? screenContext)
     {
         if (screenContext == null)
         {

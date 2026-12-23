@@ -10,6 +10,7 @@ namespace Sts2Remote.Http;
 internal sealed class ApiServer
 {
     private const string LogTag = "[STS2Remote]";
+    private const int MaxActionBodyBytes = 64 * 1024;
     public static ApiServer Instance { get; } = new();
 
     private readonly object _gate = new();
@@ -154,17 +155,30 @@ internal sealed class ApiServer
                 return;
             }
 
-            if (!string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
-            {
-                response.AddHeader("Allow", "GET");
-                await WriteErrorAsync(response, 405, "method_not_allowed", "Only GET is available in the read-only MVP.").ConfigureAwait(false);
-                return;
-            }
-
+            var method = request.HttpMethod ?? string.Empty;
             var path = (request.Url?.AbsolutePath ?? "/").TrimEnd('/');
             if (path.Length == 0)
             {
                 path = "/";
+            }
+
+            if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
+            {
+                if (path == "/action")
+                {
+                    await HandleActionAsync(request, response).ConfigureAwait(false);
+                    return;
+                }
+                response.AddHeader("Allow", "GET");
+                await WriteErrorAsync(response, 405, "method_not_allowed", $"POST is not supported for {path}.").ConfigureAwait(false);
+                return;
+            }
+
+            if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase))
+            {
+                response.AddHeader("Allow", "GET, POST");
+                await WriteErrorAsync(response, 405, "method_not_allowed", "Only GET and POST /action are supported.").ConfigureAwait(false);
+                return;
             }
 
             switch (path)
@@ -183,18 +197,51 @@ internal sealed class ApiServer
                     var compact = string.Equals(request.QueryString["view"], "compact", StringComparison.OrdinalIgnoreCase);
                     var state = await GameThread.RunAsync(
                         () => GameStateReader.BuildState(compact),
-                        TimeSpan.FromSeconds(5),
+                        TimeSpan.FromSeconds(10),
                         compact ? "state?view=compact" : "state").ConfigureAwait(false);
                     await WriteOkAsync(response, state).ConfigureAwait(false);
                     return;
                 }
+                case "/snapshot":
+                {
+                    var snapshot = await GameThread.RunAsync(
+                        () =>
+                        {
+                            var state = GameStateReader.BuildState(true);
+                            var actions = GameStateReader.BuildActionDescriptorList();
+                            return new Dictionary<string, object?>(StringComparer.Ordinal)
+                            {
+                                ["state"] = state,
+                                ["actions"] = actions
+                            };
+                        },
+                        TimeSpan.FromSeconds(10),
+                        "snapshot").ConfigureAwait(false);
+                    await WriteOkAsync(response, snapshot).ConfigureAwait(false);
+                    return;
+                }
                 case "/actions":
                 {
-                    await WriteOkAsync(response, new Dictionary<string, object?>
-                    {
-                        ["available"] = Array.Empty<string>(),
-                        ["descriptors"] = Array.Empty<object>()
-                    }).ConfigureAwait(false);
+                    var payload = await GameThread.RunAsync(
+                        () =>
+                        {
+                            var actions = GameStateReader.BuildActionDescriptorList();
+                            var names = actions
+                                .Select(action => action.TryGetValue("name", out var name) ? name?.ToString() : null)
+                                .Where(name => !string.IsNullOrWhiteSpace(name))
+                                .ToArray();
+                            var screen = GameStateReader.ResolveCurrentScreen();
+                            return new Dictionary<string, object?>(StringComparer.Ordinal)
+                            {
+                                ["screen"] = screen,
+                                ["actions"] = actions,
+                                ["descriptors"] = actions,
+                                ["available"] = names
+                            };
+                        },
+                        TimeSpan.FromSeconds(10),
+                        "actions").ConfigureAwait(false);
+                    await WriteOkAsync(response, payload).ConfigureAwait(false);
                     return;
                 }
                 default:
@@ -204,9 +251,13 @@ internal sealed class ApiServer
                 }
             }
         }
+        catch (ApiException ex)
+        {
+            await WriteErrorAsync(response, ex.StatusCode, ex.Code, ex.Message, ex.Details, ex.Retryable).ConfigureAwait(false);
+        }
         catch (TimeoutException ex)
         {
-            await WriteErrorAsync(response, 504, "game_thread_timeout", ex.Message).ConfigureAwait(false);
+            await WriteErrorAsync(response, 504, "game_thread_timeout", ex.Message, null, true).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -214,7 +265,7 @@ internal sealed class ApiServer
         }
         catch (Exception ex)
         {
-            Log.Warn($"{LogTag} request failed: {ex.Message}");
+            Log.Warn($"{LogTag} request failed: {ex.GetType().Name}: {ex.Message}");
             await WriteErrorAsync(response, 500, "internal_error", ex.Message).ConfigureAwait(false);
         }
         finally
@@ -228,6 +279,53 @@ internal sealed class ApiServer
                 // ignore
             }
         }
+    }
+
+    private static async Task HandleActionAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        if (request.ContentLength64 > MaxActionBodyBytes)
+        {
+            await WriteErrorAsync(response, 413, "payload_too_large", "Action request body is too large.").ConfigureAwait(false);
+            return;
+        }
+
+        string body;
+        using (var reader = new StreamReader(request.InputStream, Encoding.UTF8))
+        {
+            var buffer = new char[MaxActionBodyBytes + 1];
+            var read = 0;
+            int chunk;
+            while ((chunk = await reader.ReadAsync(buffer, read, buffer.Length - read).ConfigureAwait(false)) > 0)
+            {
+                read += chunk;
+                if (read > MaxActionBodyBytes)
+                {
+                    await WriteErrorAsync(response, 413, "payload_too_large", "Action request body is too large.").ConfigureAwait(false);
+                    return;
+                }
+            }
+            body = new string(buffer, 0, read);
+        }
+
+        ActionRequest? actionRequest;
+        try
+        {
+            actionRequest = JsonSerializer.Deserialize<ActionRequest>(body, ActionJsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            await WriteErrorAsync(response, 400, "invalid_request", $"Invalid JSON body: {ex.Message}").ConfigureAwait(false);
+            return;
+        }
+
+        if (actionRequest == null || string.IsNullOrWhiteSpace(actionRequest.Action))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request", "action is required.").ConfigureAwait(false);
+            return;
+        }
+
+        var result = await ActionService.ExecuteAsync(actionRequest).ConfigureAwait(false);
+        await WriteOkAsync(response, result).ConfigureAwait(false);
     }
 
     private string? CheckLocalRequest(HttpListenerRequest request)
@@ -275,14 +373,32 @@ internal sealed class ApiServer
         await WriteJsonAsync(response, 200, payload).ConfigureAwait(false);
     }
 
-    private static async Task WriteErrorAsync(HttpListenerResponse response, int statusCode, string error, string message)
+    private static async Task WriteErrorAsync(
+        HttpListenerResponse response,
+        int statusCode,
+        string code,
+        string message,
+        object? details = null,
+        bool retryable = false)
     {
+        var error = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["code"] = code,
+            ["message"] = message
+        };
+        if (details != null)
+        {
+            error["details"] = details;
+        }
+        if (retryable)
+        {
+            error["retryable"] = true;
+        }
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["ok"] = false,
             ["request_id"] = Guid.NewGuid().ToString("N"),
-            ["error"] = error,
-            ["message"] = message
+            ["error"] = error
         };
         await WriteJsonAsync(response, statusCode, payload).ConfigureAwait(false);
     }
@@ -303,5 +419,11 @@ internal sealed class ApiServer
     {
         WriteIndented = false,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private static readonly JsonSerializerOptions ActionJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 }
