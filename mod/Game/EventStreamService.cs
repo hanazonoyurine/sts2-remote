@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -17,11 +18,13 @@ internal sealed class EventStreamService
     public static EventStreamService Instance { get; } = new();
 
     private const int QueueCapacity = 256;
+    private const int RecentEventCapacity = 128;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(350);
     private const string LogTag = "[STS2Remote]";
 
     private readonly object _gate = new();
     private readonly HashSet<Subscriber> _subscribers = new();
+    private readonly Queue<RecentEvent> _recentEvents = new();
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
     private Snapshot? _last;
@@ -44,12 +47,27 @@ internal sealed class EventStreamService
         }
     }
 
-    public Subscriber Subscribe()
+    public Subscriber Subscribe(long? lastEventId = null)
     {
         var subscriber = new Subscriber();
         lock (_gate)
         {
             _subscribers.Add(subscriber);
+            if (lastEventId is > 0 && _recentEvents.Count > 0)
+            {
+                var oldest = _recentEvents.Peek().EventId;
+                if (lastEventId.Value >= oldest - 1)
+                {
+                    foreach (var recent in _recentEvents)
+                    {
+                        if (recent.EventId > lastEventId.Value)
+                        {
+                            subscriber.TryEnqueue(recent.Frame);
+                        }
+                    }
+                }
+            }
+
             if (_last != null && _sessionStarted)
             {
                 // A later subscriber in the same active session gets the current snapshot
@@ -157,7 +175,8 @@ internal sealed class EventStreamService
                         BroadcastLocked("session_started", new Dictionary<string, object?>
                         {
                             ["run_id"] = snapshot.RunId,
-                            ["screen"] = snapshot.Screen
+                            ["screen"] = snapshot.Screen,
+                            ["session_phase"] = snapshot.SessionPhase
                         });
                         BroadcastLocked("stream_ready", snapshot.ToReadyData());
                     }
@@ -229,8 +248,7 @@ internal sealed class EventStreamService
             });
             emitted = true;
         }
-
-        if (current.InCombat && !Equals(previous.Turn, current.Turn))
+        else if (current.InCombat && !Equals(previous.Turn, current.Turn))
         {
             BroadcastLocked("combat_turn_changed", new Dictionary<string, object?>
             {
@@ -242,9 +260,61 @@ internal sealed class EventStreamService
             emitted = true;
         }
 
+        if (previous.ActionWindowOpen != current.ActionWindowOpen)
+        {
+            BroadcastLocked(current.ActionWindowOpen ? "player_action_window_opened" : "player_action_window_closed",
+                new Dictionary<string, object?>
+                {
+                    ["run_id"] = current.RunId,
+                    ["screen"] = current.Screen,
+                    ["actions"] = current.ActionNames
+                });
+            emitted = true;
+        }
+
+        if (!previous.RouteDecisionRequired && current.RouteDecisionRequired)
+        {
+            BroadcastLocked("route_decision_required", new Dictionary<string, object?>
+            {
+                ["run_id"] = current.RunId,
+                ["screen"] = current.Screen,
+                ["available_nodes"] = current.AvailableMapNodes
+            });
+            emitted = true;
+        }
+
+        if (!previous.RewardDecisionRequired && current.RewardDecisionRequired)
+        {
+            BroadcastLocked("reward_decision_required", new Dictionary<string, object?>
+            {
+                ["run_id"] = current.RunId,
+                ["screen"] = current.Screen,
+                ["reward_count"] = current.RewardCount,
+                ["card_option_count"] = current.RewardCardOptionCount
+            });
+            emitted = true;
+        }
+
+        if (!string.Equals(previous.EventId, current.EventId, StringComparison.Ordinal) ||
+            previous.EventOptionCount != current.EventOptionCount ||
+            previous.EventFinished != current.EventFinished)
+        {
+            if (!string.IsNullOrEmpty(current.EventId) || current.EventOptionCount > 0)
+            {
+                BroadcastLocked("event_state_changed", new Dictionary<string, object?>
+                {
+                    ["run_id"] = current.RunId,
+                    ["event_id"] = current.EventId,
+                    ["option_count"] = current.EventOptionCount,
+                    ["is_finished"] = current.EventFinished
+                });
+                emitted = true;
+            }
+        }
+
         if (!previous.ActionNames.SequenceEqual(current.ActionNames, StringComparer.Ordinal))
         {
-            BroadcastLocked("available_actions_changed", new Dictionary<string, object?>
+            BroadcastLocked("actions_changed", new Dictionary<string, object?>
             {
                 ["run_id"] = current.RunId,
                 ["screen"] = current.Screen,
@@ -256,26 +326,12 @@ internal sealed class EventStreamService
 
         if (!emitted && !string.Equals(previous.Fingerprint, current.Fingerprint, StringComparison.Ordinal))
         {
-            var eventType = string.Equals(current.Screen, "EVENT", StringComparison.Ordinal)
-                ? "event_state_changed"
-                : "state_changed";
-            BroadcastLocked(eventType, new Dictionary<string, object?>
+            BroadcastLocked("state_changed", new Dictionary<string, object?>
             {
                 ["run_id"] = current.RunId,
                 ["screen"] = current.Screen,
                 ["in_combat"] = current.InCombat,
                 ["turn"] = current.Turn
-            });
-            emitted = true;
-        }
-
-        if (!emitted && !Equals(previous.Turn, current.Turn))
-        {
-            // Outside combat there is no combat_turn_changed, but still notify listeners.
-            BroadcastLocked("state_changed", new Dictionary<string, object?>
-            {
-                ["run_id"] = current.RunId,
-                ["screen"] = current.Screen
             });
         }
     }
@@ -297,6 +353,11 @@ internal sealed class EventStreamService
         };
         var json = JsonSerializer.Serialize(envelope, JsonOptions);
         var frame = $"id: {id}\nevent: {eventType}\ndata: {json}\n\n";
+        _recentEvents.Enqueue(new RecentEvent(id, frame));
+        while (_recentEvents.Count > RecentEventCapacity)
+        {
+            _recentEvents.Dequeue();
+        }
         foreach (var subscriber in _subscribers.ToArray())
         {
             subscriber.TryEnqueue(frame);
@@ -384,13 +445,25 @@ internal sealed class EventStreamService
         }
     }
 
+    private sealed record RecentEvent(long EventId, string Frame);
+
     private sealed record Snapshot(
         string Fingerprint,
         string RunId,
         string Screen,
+        string SessionPhase,
         bool InCombat,
         object? Turn,
-        string[] ActionNames)
+        string[] ActionNames,
+        bool ActionWindowOpen,
+        bool RouteDecisionRequired,
+        bool RewardDecisionRequired,
+        int AvailableMapNodes,
+        int RewardCount,
+        int RewardCardOptionCount,
+        string EventId,
+        int EventOptionCount,
+        bool EventFinished)
     {
         public Dictionary<string, object?> ToReadyData()
         {
@@ -400,7 +473,7 @@ internal sealed class EventStreamService
                 ["screen"] = Screen,
                 ["in_combat"] = InCombat,
                 ["turn"] = Turn,
-                ["action_window_open"] = ActionNames.Length > 0 && Screen is not ("MAIN_MENU" or "GAME_OVER" or "UNKNOWN"),
+                ["action_window_open"] = ActionWindowOpen,
                 ["actions"] = ActionNames
             };
         }
@@ -419,9 +492,63 @@ internal sealed class EventStreamService
                 ? names
                 : Array.Empty<string>();
 
+            var actionSet = new HashSet<string>(actionNames, StringComparer.Ordinal);
+            var actionWindowOpen = actionSet.Contains("play_card") ||
+                                   actionSet.Contains("end_turn") ||
+                                   actionSet.Contains("confirm_selection");
+            var routeDecisionRequired = actionSet.Contains("choose_map_node");
+            var rewardDecisionRequired = screen == "REWARD" ||
+                                         actionSet.Contains("collect_rewards_and_proceed") ||
+                                         actionSet.Contains("claim_reward") ||
+                                         actionSet.Contains("choose_reward_card");
+
+            var session = Dict(state, "session");
+            var map = Dict(state, "map");
+            var reward = Dict(state, "reward");
+            var eventState = Dict(state, "event");
+            var eventId = eventState != null && eventState.TryGetValue("event_id", out var eventIdValue) && eventIdValue is string eventIdText
+                ? eventIdText
+                : string.Empty;
+
             var canonical = JsonSerializer.Serialize(state, JsonOptions);
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-            return new Snapshot(hash, runId, screen, inCombat, turn, actionNames);
+            return new Snapshot(
+                hash,
+                runId,
+                screen,
+                StringValue(session, "phase") ?? "menu",
+                inCombat,
+                turn,
+                actionNames,
+                actionWindowOpen,
+                routeDecisionRequired,
+                rewardDecisionRequired,
+                FieldCount(map, "available_nodes"),
+                FieldCount(reward, "rewards"),
+                FieldCount(reward, "card_options"),
+                eventId,
+                FieldCount(eventState, "options"),
+                eventState != null && eventState.TryGetValue("is_finished", out var finishedValue) && finishedValue is bool finished && finished);
+        }
+
+        private static Dictionary<string, object?>? Dict(Dictionary<string, object?> source, string key)
+        {
+            return source.TryGetValue(key, out var value) ? value as Dictionary<string, object?> : null;
+        }
+
+        private static string? StringValue(Dictionary<string, object?>? source, string key)
+        {
+            return source != null && source.TryGetValue(key, out var value) && value is string text ? text : null;
+        }
+
+        private static int FieldCount(Dictionary<string, object?>? source, string key)
+        {
+            if (source == null || !source.TryGetValue(key, out var value))
+            {
+                return 0;
+            }
+
+            return value is ICollection collection ? collection.Count : 0;
         }
     }
 

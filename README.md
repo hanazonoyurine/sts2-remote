@@ -11,11 +11,13 @@
 - `GET /snapshot`：同一帧返回 `{ state, actions }`
 - `GET /actions`：当前屏幕可执行动作清单（`screen` / `actions` / `descriptors` / `available`）
 - `POST /action`：执行动作（主菜单继续、地图选点、商店开关货架/购买/移除、战斗出牌/结束回合/药水、事件/休息/宝箱/奖励/选牌、`save_and_quit` / `quick_sl` 等），支持 `client_request_id` 幂等重放与错误对象
-- `GET /events/stream`：SSE 事件流（`session_started` → `stream_ready`、`screen_changed`、`combat_started` / `combat_ended`、`combat_turn_changed`、`available_actions_changed`、`event_state_changed`、`state_changed`；15 秒心跳 `: heartbeat`；无订阅者时不轮询）
+- `GET /events/stream`：SSE 事件流（`session_started` → `stream_ready`、`screen_changed`、`combat_started` / `combat_ended`、`combat_turn_changed`、`player_action_window_opened` / `player_action_window_closed`、`route_decision_required`、`reward_decision_required`、`event_state_changed`、`actions_changed`、`state_changed`；支持 `Last-Event-ID` 头或 `?since=` 回放最近 128 条事件后再补发 `stream_ready`；15 秒心跳 `: heartbeat`；无订阅者时不轮询）
 - `GET /resources/manifest`：从 `SlayTheSpire2.pck` 生成/读取资源清单（`format=webp`，共 2888 项，key 为源路径去扩展名，条目含 `width` / `height` / `size`）
 - `GET /resources/asset?key=<key>`：按需提取贴图并返回 `image/webp`（磁盘缓存，二次请求命中；`X-Sts2-Cache: miss|hit`）
-- `GET /data/{collection}`：从运行时 `ModelDb` / 本地化表导出网页所需元数据，支持 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，结果按集合缓存
+- `GET /data`：返回可用静态数据集合列表
+- `GET /data/{collection}`：从运行时 `ModelDb` / 本地化表导出网页所需元数据，支持 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`；支持 `ETag` / `If-None-Match` → `304`，静态集合按集合缓存，`localization` / `ancient-dialogues` 随当前语言实时导出
   - `cards` 含本地化描述、`description_raw`、动态变量、关键词/标签，以及升级前后预览（已满级为 `null`）
+  - `relic-values` 含 9 个遗物的 `dynamic_vars` 描述变量规则；`hover-tips` / `assets` 使用随 Mod 嵌入的静态数据
   - `localization` 导出 `{ language, tables }`，覆盖游戏内 46 张本地化表；`ancient-dialogues` 从 `ancients` 表按台词 key 汇总
 - `GET /save?path=<json.path>`：按路径查询当前 `current_run.save`（支持重复 `path` 参数，已处理 Godot `user://` 到系统路径的转换），供网页读取先古图标、地图历史等字段
 - `GET /game/status`：向前端提供 `running` / `api_ready` 状态；`POST /game/launch` 返回 `already_running`；`POST /game/close` 通过 Godot `SceneTree.Quit()` 正常关闭游戏

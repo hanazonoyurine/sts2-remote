@@ -22,4 +22,9 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Data/hover-tips.json" LogicalName="Sts2Remote.Data.hover-tips.json" />
+    <EmbeddedResource Include="Data/assets.json" LogicalName="Sts2Remote.Data.assets.json" />
+  </ItemGroup>
 </Project>

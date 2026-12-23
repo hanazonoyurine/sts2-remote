@@ -41,6 +41,12 @@ internal static partial class DataExportService
             throw new ApiException(404, "collection_not_found", $"Unknown data collection: {collection}", new { collection });
         }
 
+        if (name is "localization" or "ancient-dialogues")
+        {
+            // These collections follow LocManager state (language, overrides) and must not be pinned forever.
+            return BuildCollection(name);
+        }
+
         lock (CacheGate)
         {
             if (Cache.TryGetValue(name, out var cached))
@@ -51,6 +57,15 @@ internal static partial class DataExportService
             var payload = BuildCollection(name);
             Cache[name] = payload;
             return payload;
+        }
+    }
+
+    internal static string LocalizationVersion
+    {
+        get
+        {
+            var manager = LocManager.Instance;
+            return string.IsNullOrWhiteSpace(manager?.Language) ? "eng" : manager!.Language;
         }
     }
 
@@ -69,16 +84,8 @@ internal static partial class DataExportService
             "ancient-dialogues" => ExportAncientDialogues(),
             "relic-values" => ExportRelicValues(),
             "potion-values" => ExportPotionValues(),
-            "hover-tips" => new Dictionary<string, object?>
-            {
-                ["models"] = Array.Empty<object>(),
-                ["dynamic_models"] = Array.Empty<object>(),
-                ["dynamic_rules"] = Array.Empty<object>()
-            },
-            "assets" => new Dictionary<string, object?>
-            {
-                ["files"] = new Dictionary<string, string>()
-            },
+            "hover-tips" => ExportHoverTips(),
+            "assets" => ExportAssets(),
             _ => throw new ApiException(404, "collection_not_found", $"Unknown data collection: {name}", new { collection = name })
         };
     }
@@ -251,11 +258,46 @@ internal static partial class DataExportService
             }
         }
 
+        var dynamicVars = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["EMBER_TEA"] = new Dictionary<string, object> { ["Combats"] = new { kind = "displayAmount" } },
+            ["PAELS_CLAW"] = new Dictionary<string, object>
+            {
+                ["EnchantmentName"] = new { kind = "enchantment", id = "GOOPY" }
+            },
+            ["PAELS_GROWTH"] = new Dictionary<string, object>
+            {
+                ["EnchantmentName"] = new { kind = "enchantment", id = "CLONE" }
+            },
+            ["PAELS_TOOTH"] = new Dictionary<string, object>
+            {
+                ["CardTitles"] = new { kind = "paelsToothCardTitles" }
+            },
+            ["ROYAL_STAMP"] = new Dictionary<string, object>
+            {
+                ["Enchantment"] = new { kind = "enchantment", id = "ROYALLY_APPROVED" }
+            },
+            ["SEA_GLASS"] = new Dictionary<string, object>
+            {
+                ["Character"] = new { kind = "seaGlassCharacter" }
+            },
+            ["WINGED_BOOTS"] = new Dictionary<string, object> { ["Rooms"] = new { kind = "displayAmount" } },
+            ["WONGOS_MYSTERY_TICKET"] = new Dictionary<string, object>
+            {
+                ["RemainingCombats"] = new { kind = "displayAmount" }
+            },
+            ["WUPPY"] = new Dictionary<string, object>
+            {
+                ["CurrentHp"] = new { kind = "displayAmount" },
+                ["MaxHp"] = new { kind = "wuppyMaxHp" }
+            }
+        };
+
         return new
         {
             values,
             energy_prefix = energyPrefix,
-            dynamic_vars = new Dictionary<string, object>()
+            dynamic_vars = dynamicVars
         };
     }
 

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MegaCrit.Sts2.Core.Logging;
@@ -268,7 +269,15 @@ internal sealed class ApiServer
                 }
                 case "/events/stream":
                 {
-                    await HandleEventsStreamAsync(response, cancellationToken).ConfigureAwait(false);
+                    await HandleEventsStreamAsync(request, response, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                case "/data":
+                {
+                    await WriteOkAsync(response, new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["collections"] = DataExportService.CollectionNames
+                    }).ConfigureAwait(false);
                     return;
                 }
                 case "/resources/manifest":
@@ -317,10 +326,23 @@ internal sealed class ApiServer
                         var collection = path["/data/".Length..];
                         if (collection.Length > 0 && !collection.Contains('/'))
                         {
+                            var normalized = collection.ToLowerInvariant();
+                            var etag = BuildDataEtag(normalized);
+                            if (string.Equals(request.Headers["If-None-Match"], etag, StringComparison.Ordinal))
+                            {
+                                response.StatusCode = 304;
+                                response.Headers["ETag"] = etag;
+                                response.Headers["Cache-Control"] = "private, max-age=300";
+                                response.ContentLength64 = 0;
+                                return;
+                            }
+
                             var data = await GameThread.RunAsync(
-                                () => DataExportService.GetCollection(collection),
+                                () => DataExportService.GetCollection(normalized),
                                 TimeSpan.FromSeconds(20),
-                                $"data/{collection}").ConfigureAwait(false);
+                                $"data/{normalized}").ConfigureAwait(false);
+                            response.Headers["ETag"] = etag;
+                            response.Headers["Cache-Control"] = "private, max-age=300";
                             await WriteOkAsync(response, data).ConfigureAwait(false);
                             return;
                         }
@@ -360,7 +382,17 @@ internal sealed class ApiServer
         }
     }
 
-    private static async Task HandleEventsStreamAsync(HttpListenerResponse response, CancellationToken cancellationToken)
+    private static string BuildDataEtag(string collection)
+    {
+        var seed = $"{ModInfo.Version}|{DataExportService.LocalizationVersion}|{collection}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(seed));
+        return "\"" + Convert.ToHexString(hash.AsSpan(0, 8)).ToLowerInvariant() + "\"";
+    }
+
+    private static async Task HandleEventsStreamAsync(
+        HttpListenerRequest request,
+        HttpListenerResponse response,
+        CancellationToken cancellationToken)
     {
         response.StatusCode = 200;
         response.ContentType = "text/event-stream; charset=utf-8";
@@ -369,7 +401,11 @@ internal sealed class ApiServer
         response.Headers["Cache-Control"] = "no-cache";
         response.Headers["X-Accel-Buffering"] = "no";
 
-        var subscriber = EventStreamService.Instance.Subscribe();
+        var rawLastEventId = request.Headers["Last-Event-ID"] ?? request.QueryString["since"];
+        long? lastEventId = long.TryParse(rawLastEventId?.Trim(), out var parsedId) && parsedId > 0
+            ? parsedId
+            : null;
+        var subscriber = EventStreamService.Instance.Subscribe(lastEventId);
         using var heartbeat = new System.Threading.Timer(
             _ =>
             {
