@@ -9,7 +9,11 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
+using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Nodes.Screens.Timeline;
+using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using Sts2Remote.Game;
@@ -49,6 +53,11 @@ internal static partial class GameStateReader
         var gameOver = BuildGameOverPayload(screenContext, runState);
         var singleplayerMenu = BuildSingleplayerMenuPayload(screenContext);
         var characterSelect = BuildCharacterSelectPayload(screenContext);
+        var timeline = BuildTimelinePayload(screenContext);
+        var unlock = BuildUnlockPayload(screenContext);
+        var crystalSphere = BuildCrystalSpherePayload(screenContext);
+        var bundles = BuildBundlePayload(screenContext);
+        var capstone = BuildCapstonePayload(screenContext);
         var actionDescriptors = BuildActionDescriptors(screenContext, screen, runState, combatState, inCombat, shop, rest, eventPayload, reward, selection, relicSelection, chest);
         var actionNames = actionDescriptors
             .Select(descriptor => TryRead(() => descriptor["name"]?.ToString(), null))
@@ -79,16 +88,16 @@ internal static partial class GameStateReader
             ["selection"] = selection,
             ["relic_selection"] = relicSelection,
             ["character_select"] = characterSelect,
-            ["timeline"] = null,
+            ["timeline"] = timeline,
             ["singleplayer_menu"] = singleplayerMenu,
-            ["unlock"] = null,
+            ["unlock"] = unlock,
             ["chest"] = chest,
             ["event"] = eventPayload,
-            ["crystal_sphere"] = null,
+            ["crystal_sphere"] = crystalSphere,
             ["rest"] = rest,
             ["reward"] = reward,
-            ["bundles"] = null,
-            ["capstone"] = null,
+            ["bundles"] = bundles,
+            ["capstone"] = capstone,
             ["modal"] = modal,
             ["game_over"] = gameOver,
             ["multiplayer"] = null,
@@ -567,6 +576,14 @@ internal static partial class GameStateReader
         }
 
         var typeName = screenContext.GetType().Name;
+        if (screenContext is NUnlockScreen)
+        {
+            return "UNLOCK";
+        }
+        if (screenContext is NChooseABundleSelectionScreen)
+        {
+            return "BUNDLE_SELECTION";
+        }
         switch (typeName)
         {
             case "NMainMenu":
@@ -605,6 +622,10 @@ internal static partial class GameStateReader
                 return "GAME_OVER";
             case "NUnlockScreen":
                 return "UNLOCK";
+            case "NCrystalSphereScreen":
+                return "CRYSTAL_SPHERE";
+            case "NTimelineScreen":
+                return "TIMELINE";
             case "NCapstoneSubmenuStack":
                 return "CAPSTONE_SELECTION";
             case "NCardsViewScreen":

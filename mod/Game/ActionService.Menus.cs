@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
@@ -311,7 +312,32 @@ internal static partial class ActionService
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         var screen = GameStateReader.ResolveScreen(currentScreen);
-        if (!GameStateReader.CanCloseMainMenuSubmenu(currentScreen) || currentScreen is not NSubmenu submenu)
+        if (!GameStateReader.CanCloseMainMenuSubmenu(currentScreen))
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+            {
+                action = "close_main_menu_submenu",
+                screen
+            });
+        }
+
+        if (currentScreen is NCapstoneSubmenuStack capstoneContainer &&
+            GameStateReader.GetClosableCapstonePage(currentScreen) is { } capstonePage)
+        {
+            var capstoneStack = capstoneContainer.Stack
+                ?? throw new ApiException(503, "state_unavailable", "Capstone submenu stack is unavailable.", new
+                {
+                    action = "close_main_menu_submenu",
+                    screen
+                }, retryable: true);
+            capstoneStack.Pop();
+            var capstoneStable = await WaitForConditionAsync(
+                () => !GodotObject.IsInstanceValid(capstonePage) || !ReferenceEquals(capstoneStack.Peek(), capstonePage),
+                TimeSpan.FromSeconds(10));
+            return capstoneStable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+        }
+
+        if (currentScreen is not NSubmenu submenu)
         {
             throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
             {

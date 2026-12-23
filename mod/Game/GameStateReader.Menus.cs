@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
@@ -302,6 +303,10 @@ internal static partial class GameStateReader
 
     public static bool CanCloseMainMenuSubmenu(IScreenContext? currentScreen)
     {
+        if (currentScreen is NCapstoneSubmenuStack)
+        {
+            return GetClosableCapstonePage(currentScreen) != null;
+        }
         if (currentScreen is not NSubmenu submenu || !GodotObject.IsInstanceValid(submenu) || !submenu.IsVisibleInTree())
         {
             return false;

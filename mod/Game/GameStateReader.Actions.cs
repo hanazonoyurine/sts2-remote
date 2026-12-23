@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Sts2Remote.Game;
@@ -40,6 +41,60 @@ internal static partial class GameStateReader
                 actions.Add(Descriptor("dismiss_modal"));
             }
             return actions.ToArray();
+        }
+
+        if (screenContext is NUnlockScreen)
+        {
+            if (CanConfirmUnlock(screenContext))
+            {
+                actions.Add(Descriptor("confirm_unlock"));
+            }
+            return actions.ToArray();
+        }
+
+        if (IsCapstonePageOverlay(screenContext))
+        {
+            if (CanCloseMainMenuSubmenu(screenContext))
+            {
+                actions.Add(Descriptor("close_main_menu_submenu"));
+            }
+            return actions.ToArray();
+        }
+
+        if (CanOpenTimeline(screenContext))
+        {
+            actions.Add(Descriptor("open_timeline"));
+        }
+
+        if (CanChooseTimelineEpoch(screenContext))
+        {
+            actions.Add(Descriptor("choose_timeline_epoch", requiresIndex: true));
+        }
+
+        if (CanConfirmTimelineOverlay(screenContext))
+        {
+            actions.Add(Descriptor("confirm_timeline_overlay"));
+        }
+
+        if (CanChooseCapstoneOption(screenContext))
+        {
+            actions.Add(Descriptor("choose_capstone_option", requiresIndex: true));
+        }
+
+        if (CanPlayCrystalSphere(screenContext))
+        {
+            actions.Add(Descriptor("crystal_set_tool", requiresTool: true));
+            actions.Add(Descriptor("crystal_clear_cell", requiresCoordinates: true));
+        }
+
+        if (CanChooseBundle(screenContext))
+        {
+            actions.Add(Descriptor("choose_bundle", requiresIndex: true));
+        }
+
+        if (CanConfirmBundle(screenContext))
+        {
+            actions.Add(Descriptor("confirm_bundle"));
         }
 
         if (CanOpenSingleplayerMenu(screenContext))
