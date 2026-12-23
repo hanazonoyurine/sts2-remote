@@ -1,0 +1,11 @@
+{
+  "name": "sts2-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local web remote console and gateway for the STS2 Remote mod of Slay the Spire 2",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check public/app.js && node --check public/agent.js"
+  }
+}

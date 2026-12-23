@@ -4,9 +4,18 @@
 
 ## [Unreleased]
 
-### 新增
+### 变更
 
-- `scripts/install-web.ps1` 与根目录 `安装网页端.cmd`：从 GitHub 仓库 / URL / 本地 ZIP 下载并更新配套网页端 `sts2-web` 源码到指定目录（默认同级 `..\sts2-web`），保留本地 `config.json`、`token.txt`、`data/` 与游戏素材目录。
+- 合并为单仓库（monorepo）：原独立仓库 `sts2-web` 源码迁入 `web/`，与 `mod/` 同仓库维护，许可证保持 MIT；版本继续同步发布。
+- `web/scripts/install-mod.ps1` 支持 monorepo 默认解析：未配置来源时自动选用 `build/release/STS2Remote-*.zip`，再回退到 git remote origin 指向的 GitHub Release / 源码构建。
+- `scripts/install-web.ps1` 支持直接从仓库 `web/` 复制纯净源码到独立目录（默认 `..\sts2-web`），保留本地配置、令牌与素材；仍支持本地 ZIP / URL / GitHub 仓库来源。
+- `scripts/package-release.ps1` 增加网页端源码包输出 `sts2-web-<version>.zip` 及 `.sha256`。
+- `tools/sync_icons.py` 与 `web/tools/sync_icons.py` 默认路径改为指向 monorepo 内 `web/public` 与 `mod/Data/assets.json`，去掉本机绝对路径。
+- 根目录 `README.md`、`NOTICE`、`CONTRIBUTING.md`、`mod/Data/README.md` 与 `web/README.md` 更新为 monorepo 说明，并明确本地游戏素材/配置不随仓库分发。
+
+### 保留
+
+- `scripts/install-web.ps1` 与根目录 `安装网页端.cmd`：从仓库 `web/`、GitHub 仓库 / URL / 本地 ZIP 下载并更新网页端源码到指定目录，保留本地 `config.json`、`token.txt`、`data/` 与游戏素材目录。
 - `install-web.config.example.json` 配置模板；支持环境变量 `STS2_WEB_REPO`、`STS2_WEB_URL`、`STS2_WEB_ZIP_PATH`、`STS2_WEB_DEST`。
 
 ## [0.1.0] - 2026-12-23
@@ -34,6 +43,7 @@
 - 一键隐藏/恢复游戏窗口：`hide_game_window`、`show_game_window`、
   `toggle_game_window`，状态包新增 `window` 字段，隐藏时静音 Master 总线，
   支持全局快捷键 `Ctrl+Alt+H`（仅 Windows）。
+- 网页端经典界面、伪装界面与 Node 网关（现位于 `web/`），支持网页端一键安装/更新 Mod。
 
 ### 安全与兼容
 

@@ -1,0 +1,40 @@
+# 本地运行配置与令牌
+/token.txt
+/server.log
+/config.json
+/data/
+
+# 调试截图与图片
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# 游戏衍生素材：从自有游戏副本本地生成，不随源码仓库分发
+/public/assets/
+/public/icons/
+/public/locales/
+/public/model-hover-tips.js
+/public/relic-values.js
+/public/potion-values.js
+/public/ancients_dialogue_zhs.json
+
+# 含真实地址/令牌的本地运维记录与旧接口备份
+/外网访问.md
+/api-reference.md
+
+# 工具生成物与本地反编译文件
+/tools/out/
+/tools/__pycache__/
+/tools/_*
+/tools/*.eval.js
+/tools/click-*.js
+/tools/shot*.mjs
+/tools/inspect-pile.js
+/tools/verify-pile.js
+
+# 编辑器与系统文件
+.vs/
+.idea/
+.DS_Store
+Thumbs.db

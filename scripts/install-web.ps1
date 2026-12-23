@@ -1,13 +1,15 @@
-﻿# 从 GitHub 下载 / 更新 sts2-web 网页端源码到本地目录
+﻿# 将配套网页端（monorepo 的 web/ 子目录）安装 / 更新到本地目录
 # 用法（可独立运行，也可由根目录「安装网页端.cmd」一键调用）：
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -Repo owner/sts2-web -Dest D:\Workspace\sts2-web
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -Dest D:\Workspace\sts2-web
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -Repo owner/sts2-remote -Dest D:\Workspace\sts2-web
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -ZipPath .\sts2-web.zip -Dest C:\Temp\sts2-web
-# 配置优先级：命令行参数 > 环境变量 > 仓库根目录 install-web.config.json
-#   STS2_WEB_REPO     / webRepo    ：GitHub 仓库 owner/repo（默认分支源码包）
+# 配置优先级：命令行参数 > 环境变量 > 仓库根目录 install-web.config.json > 自动检测
+#   STS2_WEB_REPO     / webRepo    ：GitHub 仓库 owner/repo（默认分支源码包，支持 monorepo 的 web/ 子目录）
 #   STS2_WEB_URL      / webUrl     ：直接下载源码 ZIP 的 URL
 #   STS2_WEB_ZIP_PATH / webZipPath ：本地源码 ZIP 路径
-#   STS2_WEB_DEST     / dest       ：目标目录，默认是 Mod 仓库旁边的 ..\sts2-web
+#   STS2_WEB_DEST     / dest       ：目标目录，默认是仓库旁边的 ..\sts2-web
+# 未配置来源时：优先复制本仓库 web/ 子目录的源码；若在别处运行，则读取 git remote origin 的 GitHub 仓库。
 param(
   [string]$Repo = '',
   [string]$Url = '',
@@ -23,6 +25,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$localWeb = Join-Path $repoRoot 'web'
 $script:TempDirs = New-Object System.Collections.Generic.List[string]
 
 function Cleanup-Temp {
@@ -73,6 +76,17 @@ function Download-File([string]$Uri, [string]$OutFile) {
   Invoke-WebRequest -Uri $Uri -OutFile $OutFile -Headers $headers -UseBasicParsing -TimeoutSec 180
 }
 
+function Get-GitHubRepoFromRemote([string]$Path) {
+  try {
+    $url = & git -C $Path remote get-url origin 2>$null
+    if ($LASTEXITCODE -eq 0 -and $url) {
+      $s = ([string]$url).Trim()
+      if ($s -match 'github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$') { return $Matches[1] }
+    }
+  } catch { }
+  return ''
+}
+
 function Find-WebRoot([string]$Root) {
   $servers = Get-ChildItem -LiteralPath $Root -Recurse -File -Filter 'server.mjs' -ErrorAction SilentlyContinue
   foreach ($s in $servers) {
@@ -82,45 +96,88 @@ function Find-WebRoot([string]$Root) {
   return ''
 }
 
+function Copy-WebTree([string]$Src, [string]$Dst) {
+  $rootPath = $Src.TrimEnd('\', '/')
+  $rootLen = $rootPath.Length + 1
+  $skip = @(
+    'config.json', 'token.txt', 'server.log',
+    'public/ancients_dialogue_zhs.json', 'public/model-hover-tips.js',
+    'public/potion-values.js', 'public/relic-values.js'
+  )
+  $stack = New-Object System.Collections.Generic.Stack[string]
+  $stack.Push($rootPath)
+  while ($stack.Count -gt 0) {
+    $dir = $stack.Pop()
+    foreach ($item in Get-ChildItem -LiteralPath $dir -Force) {
+      $rel = $item.FullName.Substring($rootLen).Replace('\', '/')
+      if ($rel -match '^(\.git|data|public/assets|public/icons|public/locales)(/|$)' -or ($skip -contains $rel)) { continue }
+      $target = Join-Path $Dst ($rel.Replace('/', '\'))
+      if ($item.PSIsContainer) {
+        if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Force -Path $target | Out-Null }
+        $stack.Push($item.FullName)
+      } else {
+        $parent = Split-Path -Parent $target
+        if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+        Copy-Item -LiteralPath $item.FullName -Destination $target -Force
+      }
+    }
+  }
+}
+
 try {
-  $tempZip = ''
   $mode = 'local'
-  if ($ZipPath) {
-    if (-not [IO.Path]::IsPathRooted($ZipPath)) { $ZipPath = Join-Path $repoRoot $ZipPath }
-    if (-not (Test-Path -LiteralPath $ZipPath)) { throw "本地 ZIP 不存在：$ZipPath" }
-    $tempZip = $ZipPath
-    $mode = 'local'
-  } elseif ($Url) {
-    $tmp = New-TempDir 'sts2-web'
-    $tempZip = Join-Path $tmp 'web.zip'
-    Download-File $Url $tempZip
-    $mode = 'url'
-  } elseif ($Repo) {
-    if ($Repo -notmatch '^[^/\s]+/[^/\s]+$') { throw "GitHub 仓库格式应为 owner/repo：$Repo" }
-    $tmp = New-TempDir 'sts2-web'
-    $tempZip = Join-Path $tmp 'web.zip'
-    $zipUrl = "https://api.github.com/repos/$Repo/zipball"
-    Download-File $zipUrl $tempZip
-    $mode = 'repo'
-  } else {
-    throw '还没有配置网页仓库：请在 install-web.config.json 填写 webRepo（owner/repo）或 webZipPath / webUrl，也可以设置 STS2_WEB_REPO 等环境变量。'
+  $srcRoot = ''
+  $useLocalRepo = $false
+
+  if (-not $ZipPath -and -not $Url -and -not $Repo) {
+    if (Test-Path -LiteralPath (Join-Path $localWeb 'server.mjs')) {
+      $useLocalRepo = $true
+    } else {
+      $Repo = Get-GitHubRepoFromRemote $repoRoot
+    }
   }
 
-  $extractDir = New-TempDir 'sts2-web-extract'
-  Expand-Archive -LiteralPath $tempZip -DestinationPath $extractDir -Force
-  $srcRoot = Find-WebRoot $extractDir
-  if (-not $srcRoot) { throw '压缩包里没有找到 server.mjs 和 public/app.js，可能不是有效的 sts2-web 源码包。' }
+  if ($useLocalRepo) {
+    $srcRoot = $localWeb
+    $mode = 'local-repo'
+  } else {
+    if (-not $ZipPath -and -not $Url -and -not $Repo) {
+      throw '还没有配置网页来源：请填写 install-web.config.json 的 webRepo / webZipPath / webUrl，或设置 STS2_WEB_REPO 等环境变量；使用 -Repo 也可直接指定 owner/repo。'
+    }
+    $tempZip = ''
+    if ($ZipPath) {
+      if (-not [IO.Path]::IsPathRooted($ZipPath)) { $ZipPath = Join-Path $repoRoot $ZipPath }
+      if (-not (Test-Path -LiteralPath $ZipPath)) { throw "本地 ZIP 不存在：$ZipPath" }
+      $tempZip = $ZipPath
+      $mode = 'local'
+    } elseif ($Url) {
+      $tmp = New-TempDir 'sts2-web'
+      $tempZip = Join-Path $tmp 'web.zip'
+      Download-File $Url $tempZip
+      $mode = 'url'
+    } elseif ($Repo) {
+      if ($Repo -notmatch '^[^/\s]+/[^/\s]+$') { throw "GitHub 仓库格式应为 owner/repo：$Repo" }
+      $tmp = New-TempDir 'sts2-web'
+      $tempZip = Join-Path $tmp 'web.zip'
+      $zipUrl = "https://api.github.com/repos/$Repo/zipball"
+      Download-File $zipUrl $tempZip
+      $mode = 'repo'
+    }
+
+    $extractDir = New-TempDir 'sts2-web-extract'
+    Expand-Archive -LiteralPath $tempZip -DestinationPath $extractDir -Force
+    $srcRoot = Find-WebRoot $extractDir
+    if (-not $srcRoot) { throw '压缩包里没有找到 server.mjs 和 public/app.js，可能不是有效的网页端源码包。' }
+  }
 
   New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-  # 只覆盖源码仓库里带的文件；本地 config.json、token.txt、data/、游戏素材目录会原样保留
-  Get-ChildItem -LiteralPath $srcRoot -Force | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination $Dest -Recurse -Force
-  }
+  # 只覆盖源码文件；本地 config.json、token.txt、data/、游戏素材目录会原样保留
+  Copy-WebTree $srcRoot $Dest
   if (-not (Test-Path -LiteralPath (Join-Path $Dest 'server.mjs')) -or -not (Test-Path -LiteralPath (Join-Path $Dest 'public\app.js'))) {
     throw "复制后校验失败：$Dest 里缺少 server.mjs 或 public/app.js"
   }
 
-  $message = "网页端已下载到：$Dest"
+  $message = if ($mode -eq 'local-repo') { "网页端源码已复制到：$Dest" } else { "网页端已下载到：$Dest" }
   $result = [ordered]@{
     ok = $true
     mode = $mode

@@ -2,7 +2,8 @@
 """把配套网页端的图标批量转成 WebP，写入网页静态目录并同步 Mod 的 assets.json 清单。
 
 用法：
-  python tools/sync_icons.py --source <sts2-web/public/icons> --public <sts2-web/public>
+  python tools/sync_icons.py
+  python tools/sync_icons.py --source web/public/icons --public web/public
   # 可选 --mod-data 指定输出清单，默认 mod/Data/assets.json
 
 策略：
@@ -26,7 +27,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_WEB_PUBLIC = ROOT.parent.parent / "sts2-web" / "public"
+DEFAULT_WEB_PUBLIC = ROOT.parent / "web" / "public"
 DEFAULT_SOURCE = DEFAULT_WEB_PUBLIC / "icons"
 DEFAULT_PUBLIC = DEFAULT_WEB_PUBLIC
 DEFAULT_MOD_DATA = ROOT.parent / "mod" / "Data" / "assets.json"
@@ -79,9 +80,9 @@ def main() -> None:
     public_dir: Path = args.public
     mod_data: Path = args.mod_data
     if not source.is_dir():
-        raise SystemExit(f"source icons dir not found: {source} (pass --source <sts2-web/public/icons>)")
+        raise SystemExit(f"source icons dir not found: {source} (pass --source web/public/icons)")
     if not public_dir.is_dir():
-        raise SystemExit(f"web public dir not found: {public_dir} (pass --public <sts2-web/public>)")
+        raise SystemExit(f"web public dir not found: {public_dir} (pass --public web/public)")
 
     source_files = sorted(p for p in source.rglob("*.png") if p.is_file())
     if not source_files:

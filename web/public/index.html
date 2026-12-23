@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#14161a" />
+  <title>STS2</title>
+  <link rel="stylesheet" href="./style.css?v=20261223-modinstall2" />
+</head>
+<body>
+  <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
+  <div class="charbg" id="charbg" hidden aria-hidden="true">
+    <div class="charbg-stage" id="charbgStage">
+      <img class="charbg-under" id="charbgUnder" alt="" draggable="false" hidden />
+      <canvas class="charbg-canvas" id="charbgCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- 顶栏/底栏只在「对局内」显示（app.js 的 renderGameBar 按 state.session.phase 控制） -->
+  <header class="top" id="topbar">
+    <div class="top-inner" id="topInner">
+      <div class="hud" id="hud"></div>
+      <div class="blitzmap" id="blitzMap" hidden></div>
+      <div class="gamebar" id="gamebar"></div>
+    </div>
+  </header>
+
+  <div class="relicbar" id="relicbar" hidden></div>
+
+  <main id="app"></main>
+
+  <footer class="gamebar bottombar" id="bottombar" hidden></footer>
+
+  <!-- 设置弹窗：独立于顶栏，主菜单也能弹出（顶栏只在对局内显示） -->
+  <div class="settings-menu" id="settingsMenu" hidden></div>
+
+  <div class="sheet" id="sheet" hidden></div>
+
+  <div class="potionmodal" id="potionModal" hidden></div>
+
+  <div class="profilemodal" id="profileModal" hidden></div>
+
+  <div class="relicmodal" id="relicModal" hidden></div>
+
+  <div class="upgrademodal" id="upgradeModal" hidden></div>
+
+  <div class="hovertip" id="hoverTip" hidden></div>
+  <div class="hovertip-extra" id="hoverTipExtra" hidden></div>
+
+  <div class="logmodal" id="logModal" hidden>
+    <div class="logmodal-panel" role="dialog" aria-modal="true" aria-label="日志">
+      <div class="logmodal-head">
+        <h3>日志</h3>
+        <button class="ghost logmodal-x" data-log-close="1" aria-label="关闭">✕</button>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=20261223-modinstall2"></script>
+</body>
+</html>

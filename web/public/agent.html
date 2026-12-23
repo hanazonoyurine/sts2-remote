@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1180">
+  <title>STS2 // AGENT</title>
+  <link rel="stylesheet" href="./agent.css?v=20261222-chat4">
+</head>
+<body>
+  <div class="agent-shell" id="agentShell">
+    <aside id="leftPane" class="sidebar" aria-label="会话栏"></aside>
+
+    <div class="chat-column">
+      <header class="chat-header">
+        <div class="chat-title-block">
+          <div class="chat-title-row">
+            <h1 id="chatTitle" class="chat-title">杀戮尖塔 2</h1>
+            <span id="feedMeta" class="chat-meta"></span>
+          </div>
+          <div id="topStatus" class="top-status">waiting for state...</div>
+        </div>
+        <div class="chat-header-actions">
+          <button type="button" id="inspectorToggle" class="header-btn" aria-expanded="false" aria-controls="rightPane">检查器</button>
+        </div>
+      </header>
+
+      <section class="chat-area" aria-label="会话">
+        <div id="feedScroll" class="feed-scroll">
+          <div id="feed" class="feed"></div>
+        </div>
+      </section>
+
+      <footer class="composer-dock">
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="composer-input-row">
+              <span class="prompt">agent&gt;</span>
+              <input id="commandInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                     placeholder="发消息… 输入选项编号或动作名，例如 1 / end_turn" aria-label="命令输入">
+              <button type="button" id="sendBtn" class="send-btn">发送</button>
+            </div>
+            <div id="quickChips" class="composer-chips"></div>
+          </div>
+          <div class="composer-foot">
+            <span class="composer-hint">Enter 发送 · 输入编号或动作名执行 · 输入 help 查看帮助</span>
+            <span id="connState" class="conn">connecting</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <aside id="rightPane" class="inspector-drawer" aria-label="检查器" aria-hidden="true"></aside>
+    <div id="drawerBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  </div>
+
+  <script src="./relic-values.js"></script>
+  <script src="./potion-values.js"></script>
+  <script src="./agent.js?v=20261222-chat3"></script>
+</body>
+</html>

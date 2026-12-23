@@ -19,7 +19,7 @@
 
 ```powershell
 python tools/gen_hover_tips.py <反编译源码目录> mod/Data/hover-tips.json <本地化目录>
-# 示例：本地化目录可指向配套网页端的 public/locales/zhs；
+# 示例：本地化目录可指向配套网页端的 web/public/locales/zhs；
 # 省略第三个参数时不做标题 key 校验，会收录全部模型类。
 ```
 
@@ -31,10 +31,11 @@ python tools/gen_hover_tips.py <反编译源码目录> mod/Data/hover-tips.json 
 图片文件本身不在本仓库中。
 
 生成脚本：`tools/sync_icons.py`（需要 Pillow），它同时把源 PNG 转码写入网页端的
-`public/assets/icons/`，并生成该清单：
+`web/public/assets/icons/`，并生成该清单：
 
 ```powershell
-python tools/sync_icons.py --source <sts2-web/public/icons> --public <sts2-web/public>
+python tools/sync_icons.py
+# 等价于 --source web/public/icons --public web/public
 # 默认写入 mod/Data/assets.json，可用 --mod-data 指定其他输出
 ```
 
