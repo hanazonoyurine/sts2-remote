@@ -2,6 +2,13 @@
 
 本项目遵循语义化版本号；API 版本在 `GET /health` 的 `api_version` 中单独表示。
 
+## [Unreleased]
+
+### 新增
+
+- `scripts/install-web.ps1` 与根目录 `安装网页端.cmd`：从 GitHub 仓库 / URL / 本地 ZIP 下载并更新配套网页端 `sts2-web` 源码到指定目录（默认同级 `..\sts2-web`），保留本地 `config.json`、`token.txt`、`data/` 与游戏素材目录。
+- `install-web.config.example.json` 配置模板；支持环境变量 `STS2_WEB_REPO`、`STS2_WEB_URL`、`STS2_WEB_ZIP_PATH`、`STS2_WEB_DEST`。
+
 ## [0.1.0] - 2026-12-23
 
 首个可独立构建、安装和开源发布的版本，面向《杀戮尖塔 2》v0.115.0。

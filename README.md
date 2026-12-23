@@ -4,7 +4,7 @@
 
 当前版本 **v0.1.0**，适配游戏 **v0.115.0** / API **v1**，已完成独立构建、安装、联调与开源发布整理。
 
-> 本仓库只包含 Mod 及配套数据生成/发布脚本。网页端 `sts2-web`（经典界面、伪装界面、Node 网关）单独维护，不包含在本仓库内；隐藏窗口等桌面能力与游戏运行在 Windows 上相关。
+> 本仓库只包含 Mod 及配套数据生成/发布脚本。网页端 `sts2-web`（经典界面、伪装界面、Node 网关）单独开源维护，不包含在本仓库内；可通过本仓库的 `安装网页端.cmd` 一键下载，或在网页端的「安装 / 更新 Mod」按钮反向安装本 Mod。隐藏窗口等桌面能力与游戏运行在 Windows 上相关。
 
 ## 功能特性
 
@@ -35,6 +35,23 @@
 ### 与旧 Mod 并存
 
 本 Mod 使用 `STS2Remote` 作为 Mod ID。如果同一游戏目录或 Steam Workshop 仍启用了监听 `127.0.0.1:8080` 的旧 `STS2AIAgent`，两者后加载者会绑定失败；请先禁用/移走旧 Mod 的 manifest（保留备份即可）。本 Mod 不会修改旧 Mod 或游戏存档结构。
+
+## 安装配套网页端（可选）
+
+网页端 `sts2-web` 是独立仓库。在 Mod 仓库根目录可以一键下载/更新它：
+
+1. 复制 `install-web.config.example.json` 为 `install-web.config.json`（已忽略，不会提交），填写 `webRepo`（例如 `"your-name/sts2-web"`）；也可以在命令行直接传 `-Repo`。
+2. 双击 `安装网页端.cmd`，或运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -Repo owner/sts2-web -Dest D:\Workspace\sts2-web
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-web.ps1 -ZipPath .\sts2-web.zip -Dest C:\Temp\sts2-web
+```
+
+脚本只覆盖源码文件，会保留目标目录原有的 `config.json`、`token.txt`、`data/` 与 `public/assets` 等本地文件。下载完成后进入目标目录运行 `启动.cmd`，浏览器打开 `http://127.0.0.1:8787/`。
+
+反向流程：网页端显示「游戏未启动」时有 **安装 / 更新 Mod** 按钮，由网页端 `config.json` 的 `modRepo` / `modZipUrl` / `modZipPath` 决定来源；若 GitHub 仓库没有 Release 资产，会回退下载本仓库源码并调用 `scripts/build-mod.ps1 -Install` 现场构建。详见 `sts2-web` 仓库的 README。
 
 ## 构建
 
@@ -94,7 +111,9 @@ mod/                   C# Mod 工程
   Http/ApiServer.cs    HttpListener、路由、本地请求校验、SSE
   Data/                内嵌静态数据与来源说明（见 mod/Data/README.md）
 docs/API.md            接口、动作、事件与错误说明
-scripts/               构建安装、发布打包、冒烟测试
+scripts/               构建安装、发布打包、冒烟测试、下载网页端
+安装网页端.cmd         双击下载 / 更新配套 sts2-web
+install-web.config.example.json  网页端下载配置模板
 tools/                 PCK 构建与静态数据生成脚本
 ```
 
