@@ -112,7 +112,7 @@ internal sealed class ResourceService
                 try
                 {
                     bytes = await GameThread.RunAsync(
-                        () => ExtractWithGodot(ctexPath, entry.Width, entry.Height),
+                        () => ExtractTextureBytes(pckPath, entry),
                         GameThreadTimeout,
                         "resource-extract").ConfigureAwait(false);
                 }
@@ -164,7 +164,7 @@ internal sealed class ResourceService
             }
 
             var fileInfo = new FileInfo(pckPath);
-            var version = $"v6-{fileInfo.LastWriteTimeUtc.Ticks:x}-{fileInfo.Length:x}";
+            var version = $"v7-{fileInfo.LastWriteTimeUtc.Ticks:x}-{fileInfo.Length:x}";
             var cachePath = Path.Combine(GetCacheRoot(), "resources-manifest.json");
             if (File.Exists(cachePath))
             {
@@ -359,49 +359,68 @@ internal sealed class ResourceService
         return false;
     }
 
-    private static byte[]? ExtractWithGodot(string ctexPath, uint expectedWidth, uint expectedHeight)
+    private static byte[]? ExtractTextureBytes(string pckPath, ManifestEntry entry)
     {
-        var resourcePath = "res://" + ctexPath.TrimStart('/');
-        var texture = ResourceLoader.Load<Texture2D>(resourcePath, string.Empty, ResourceLoader.CacheMode.Reuse);
-        if (texture == null)
+        if (entry.Offset <= 0 || entry.Size < 52)
         {
             return null;
         }
 
-        var image = texture.GetImage();
-        if (image == null)
+        // Decode the base mip directly from the PCK. Texture2D.GetImage() returned
+        // corrupted alpha rows on some mipmapped BC7 textures (e.g. vfx_power_up).
+
+        using var stream = new FileStream(pckPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        stream.Seek(entry.Offset, SeekOrigin.Begin);
+        var raw = new byte[entry.Size];
+        var read = 0;
+        while (read < raw.Length)
+        {
+            var chunk = stream.Read(raw, read, raw.Length - read);
+            if (chunk <= 0)
+            {
+                return null;
+            }
+            read += chunk;
+        }
+
+        if (raw[0] != 'G' || raw[1] != 'S' || raw[2] != 'T' || raw[3] != '2')
         {
             return null;
         }
 
-        // CompressedTexture2D hands back a VRAM-compressed image. Decompress it first:
-        // SaveWebpToBuffer on the compressed image pads odd dimensions to block boundaries,
-        // and Image.Crop/GetRegion on a compressed image does not crop real pixels.
+        var width = (int)BitConverter.ToUInt32(raw, 8);
+        var height = (int)BitConverter.ToUInt32(raw, 12);
+        var format = BitConverter.ToUInt32(raw, 48);
+        var blocksX = (width + 3) / 4;
+        var blocksY = (height + 3) / 4;
+        var baseSize = format switch
+        {
+            17 => blocksX * blocksY * 8,
+            19 or 22 => blocksX * blocksY * 16,
+            _ => 0
+        };
+        if (width <= 0 || height <= 0 || baseSize <= 0 || raw.Length < 52 + baseSize)
+        {
+            return null;
+        }
+
+        var payload = new byte[baseSize];
+        Buffer.BlockCopy(raw, 52, payload, 0, baseSize);
+        var godotFormat = format switch
+        {
+            17 => Image.Format.Dxt1,
+            19 => Image.Format.Dxt5,
+            _ => Image.Format.BptcRgba
+        };
+        using var image = Image.CreateFromData(width, height, false, godotFormat, payload);
         image.Decompress();
         if (image.GetFormat() != Image.Format.Rgba8)
         {
             image.Convert(Image.Format.Rgba8);
         }
-        var width = image.GetWidth();
-        var height = image.GetHeight();
-        if (width <= 0 || height <= 0)
-        {
-            return null;
-        }
-
-        if (expectedWidth > 0 && expectedHeight > 0
-            && (width != (int)expectedWidth || height != (int)expectedHeight)
-            && width >= (int)expectedWidth && height >= (int)expectedHeight)
-        {
-            image.Crop((int)expectedWidth, (int)expectedHeight);
-            width = image.GetWidth();
-            height = image.GetHeight();
-        }
 
         var lossy = Math.Max(width, height) > 128;
-        var bytes = image.SaveWebpToBuffer(lossy, 0.82f);
-        image.Dispose();
-        return bytes;
+        return image.SaveWebpToBuffer(lossy, 0.82f);
     }
 
     private static byte[]? TryExtractEmbeddedWebp(string pckPath, ManifestEntry entry)

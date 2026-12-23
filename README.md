@@ -36,9 +36,9 @@
 
 ### 资源提取
 
-- 清单缓存在 `user://sts2-remote-cache/resources-manifest.json`，随 PCK 大小与修改时间自动失效重建。
+- 清单缓存在 `user://sts2-remote-cache/resources-manifest.json`，缓存版本包含格式版本（当前 `v7`）以及 PCK 大小与修改时间，变化时自动失效重建。
 - WebP 缓存在 `user://sts2-remote-cache/resources/<manifest-version>/<key>.webp`；清单版本变化时旧缓存自动不命中，可手动清空该目录。
-- 内嵌 WebP 的 `.ctex` 直接原样返回 WebP 字节；BC/BPTC 压缩贴图通过 Godot 加载并解压为 RGBA8，按 `.ctex` 头尺寸裁掉块对齐的 1–3 像素填充后编码（最长边 ≤128 无损，其余有损 q82）。
+- 内嵌 WebP 的 `.ctex` 直接原样返回 WebP 字节；BC1/BC3/BC7 压缩贴图直接从 PCK 读取基础 mip 并用 Godot `Image` 解码为 RGBA8（避开 `Texture2D.GetImage()` 在部分带 mipmap 的 BC7 贴图上产生的 alpha 行损坏），随后按原规则编码（最长边 ≤128 无损，其余有损 q82）。
 
 ## 目录结构
 
