@@ -1,0 +1,574 @@
+using System.Text.Json;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Potions;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using Sts2Remote.Game;
+
+namespace Sts2Remote.Game;
+
+internal static class GameStateReader
+{
+    private static readonly HashSet<string> LoggedScreenTypes = new(StringComparer.Ordinal);
+    private static readonly object ScreenLogLock = new();
+    private static string? _gameVersion;
+
+    public static Dictionary<string, object?> BuildState(bool compact)
+    {
+        var screenContext = ActiveScreenContext.Instance.GetCurrentScreen();
+        var screen = ResolveScreen(screenContext);
+        var runState = RunManager.Instance.DebugOnlyGetState();
+        var combatState = CombatManager.Instance.DebugOnlyGetState();
+        var inCombat = CombatManager.Instance.IsInProgress;
+
+        var profileId = TryRead(() => SaveManager.Instance.CurrentProfileId, 0);
+        var runId = runState == null
+            ? "run_unknown"
+            : TryRead(() => runState.Rng.StringSeed, "run_unknown");
+
+        var run = BuildRun(runState);
+        var map = BuildMap(runState, screen == "MAP");
+        var shop = BuildShopStub(screen);
+        var combat = BuildCombatStub(screen, inCombat);
+
+        var view = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["version"] = 1,
+            ["native_profile_id"] = profileId,
+            ["run_id"] = runId,
+            ["screen"] = screen,
+            ["session"] = new Dictionary<string, object?>
+            {
+                ["mode"] = "singleplayer",
+                ["phase"] = runState == null ? "menu" : "run",
+                ["control_scope"] = "local_player"
+            },
+            ["in_combat"] = inCombat,
+            ["turn"] = null,
+            ["actions"] = Array.Empty<string>(),
+            ["combat"] = combat,
+            ["run"] = run,
+            ["map"] = map,
+            ["shop"] = shop,
+            ["selection"] = null,
+            ["relic_selection"] = null,
+            ["character_select"] = null,
+            ["timeline"] = null,
+            ["singleplayer_menu"] = null,
+            ["unlock"] = null,
+            ["chest"] = null,
+            ["event"] = null,
+            ["crystal_sphere"] = null,
+            ["rest"] = null,
+            ["reward"] = null,
+            ["bundles"] = null,
+            ["capstone"] = null,
+            ["modal"] = null,
+            ["game_over"] = null,
+            ["multiplayer"] = null,
+            ["multiplayer_lobby"] = null
+        };
+
+        if (compact)
+        {
+            return view;
+        }
+
+        var full = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["state_version"] = 1
+        };
+        foreach (var pair in view)
+        {
+            if (pair.Key == "version")
+            {
+                continue;
+            }
+            full[pair.Key] = pair.Value;
+        }
+        full["view"] = view; // keep compatibility with web clients that read state.view
+        return full;
+    }
+
+    public static Dictionary<string, object?> BuildHealth()
+    {
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["service"] = "sts2-remote-api",
+            ["api_version"] = ModInfo.ApiVersion,
+            ["mod_version"] = ModInfo.Version,
+            ["game_version"] = GetGameVersion(),
+            ["status"] = "ready",
+            ["api_host"] = "127.0.0.1",
+            ["api_port"] = ModInfo.DefaultPort,
+            ["process_id"] = Environment.ProcessId,
+            ["capabilities"] = new[] { "health", "state" }
+        };
+    }
+
+    private static Dictionary<string, object?>? BuildRun(RunState? runState)
+    {
+        if (runState == null)
+        {
+            return null;
+        }
+
+        var player = LocalContext.GetMe((IPlayerCollection)runState);
+        if (player == null)
+        {
+            return null;
+        }
+
+        var characterId = TryRead(() => player.Character.Id.Entry, "");
+        var characterName = TryRead(() => player.Character.Title.GetFormattedText(), "");
+        var currentHp = TryRead(() => player.Creature.CurrentHp, 0);
+        var maxHp = TryRead(() => player.Creature.MaxHp, 0);
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["card_rarity_odds_value"] = TryRead(() => player.PlayerOdds.CardRarity.CurrentValue, 0f),
+            ["card_shop_removals_used"] = TryRead(() => player.ExtraFields.CardShopRemovalsUsed, 0),
+            ["character_id"] = characterId,
+            ["character"] = characterName,
+            ["character_name"] = characterName,
+            ["ascension"] = TryRead(() => runState.AscensionLevel, 0),
+            ["ascension_effects"] = Array.Empty<object>(),
+            ["game_mode"] = TryRead(() => runState.GameMode.ToString().ToLowerInvariant(), null),
+            ["dominion_id"] = null,
+            ["is_custom_game"] = false,
+            ["is_rotating_character"] = false,
+            ["floor"] = TryRead(() => runState.TotalFloor, 0),
+            ["current_hp"] = currentHp,
+            ["max_hp"] = maxHp,
+            ["hp"] = $"{currentHp}/{maxHp}",
+            ["gold"] = TryRead(() => player.Gold, 0),
+            ["max_energy"] = TryRead(() => player.MaxEnergy, 0),
+            ["base_orb_slots"] = TryRead(() => player.BaseOrbSlotCount, 0),
+            ["act_id"] = TryRead(() => runState.CurrentActIndex.ToString(), null),
+            ["boss_id"] = TryRead(() => runState.Act?.BossEncounter?.Id.Entry, null),
+            ["deck"] = BuildDeck(player),
+            ["relics"] = BuildRelics(player),
+            ["players"] = BuildPlayers(runState, player),
+            ["potions"] = BuildPotions(player),
+            ["piles"] = null
+        };
+    }
+
+    private static object[] BuildDeck(Player player)
+    {
+        try
+        {
+            var cards = player.Deck.Cards;
+            var result = new object[cards.Count];
+            for (var i = 0; i < cards.Count; i++)
+            {
+                var card = cards[i];
+                var rawText = TryRead(() => card.Description?.GetRawText() ?? "", "");
+                result[i] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["index"] = i,
+                    ["card_id"] = TryRead(() => card.Id.Entry, ""),
+                    ["name"] = TryRead(() => card.Title, ""),
+                    ["upgraded"] = TryRead(() => card.IsUpgraded, false),
+                    ["card_type"] = TryRead(() => card.Type.ToString(), ""),
+                    ["rarity"] = TryRead(() => card.Rarity.ToString(), ""),
+                    ["costs_x"] = TryRead(() => card.EnergyCost.CostsX, false),
+                    ["star_costs_x"] = TryRead(() => card.HasStarCostX, false),
+                    ["energy_cost"] = TryRead(() => card.EnergyCost.GetWithModifiers(CostModifiers.All), 0),
+                    ["star_cost"] = 0,
+                    ["rules_text"] = rawText,
+                    ["resolved_rules_text"] = rawText,
+                    ["dynamic_values"] = Array.Empty<object>()
+                };
+            }
+            return result;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModInfo.Id}] failed to read deck: {ex.Message}");
+            return Array.Empty<object>();
+        }
+    }
+
+    private static object[] BuildRelics(Player player)
+    {
+        try
+        {
+            var relics = new List<object>();
+            var index = 0;
+            foreach (var relic in player.Relics)
+            {
+                relics.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["index"] = index++,
+                    ["relic_id"] = TryRead(() => relic.Id.Entry, ""),
+                    ["name"] = TryRead(() => relic.Title.GetFormattedText(), ""),
+                    ["description"] = TryRead(() => relic.DynamicDescription, null),
+                    ["stack"] = TryRead(() => relic.ShowCounter ? relic.DisplayAmount : (int?)null, null),
+                    ["is_melted"] = TryRead(() => relic.IsMelted, false)
+                });
+            }
+            return relics.ToArray();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModInfo.Id}] failed to read relics: {ex.Message}");
+            return Array.Empty<object>();
+        }
+    }
+
+    private static object[] BuildPotions(Player player)
+    {
+        try
+        {
+            var potions = new List<object>();
+            var index = 0;
+            foreach (var potion in player.PotionSlots)
+            {
+                potions.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["index"] = index++,
+                    ["potion_id"] = potion?.Id.Entry,
+                    ["name"] = potion?.Title.GetFormattedText(),
+                    ["description"] = potion == null ? null : TryRead(() => potion.DynamicDescription, null),
+                    ["rarity"] = potion?.Rarity.ToString(),
+                    ["occupied"] = potion != null,
+                    ["usage"] = potion?.Usage.ToString(),
+                    ["target_type"] = potion?.TargetType.ToString(),
+                    ["is_queued"] = false,
+                    ["requires_target"] = false,
+                    ["target_index_space"] = null,
+                    ["valid_target_indices"] = Array.Empty<int>(),
+                    ["can_use"] = false,
+                    ["can_discard"] = false
+                });
+            }
+            return potions.ToArray();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModInfo.Id}] failed to read potions: {ex.Message}");
+            return Array.Empty<object>();
+        }
+    }
+
+    private static object[] BuildPlayers(RunState runState, Player localPlayer)
+    {
+        try
+        {
+            var players = new List<object>();
+            foreach (var player in runState.Players)
+            {
+                players.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["player_id"] = player.NetId.ToString(),
+                    ["slot_index"] = runState.GetPlayerSlotIndex(player),
+                    ["is_local"] = player.NetId == localPlayer.NetId,
+                    ["character_id"] = TryRead(() => player.Character.Id.Entry, ""),
+                    ["character_name"] = TryRead(() => player.Character.Title.GetFormattedText(), ""),
+                    ["current_hp"] = TryRead(() => player.Creature.CurrentHp, 0),
+                    ["max_hp"] = TryRead(() => player.Creature.MaxHp, 0),
+                    ["gold"] = TryRead(() => player.Gold, 0),
+                    ["relics"] = Array.Empty<object>()
+                });
+            }
+            return players.ToArray();
+        }
+        catch
+        {
+            return Array.Empty<object>();
+        }
+    }
+
+    private static Dictionary<string, object?>? BuildMap(RunState? runState, bool isOpen)
+    {
+        if (runState == null || runState.Map == null ||
+            runState.Map.StartingMapPoint == null || runState.Map.BossMapPoint == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var map = runState.Map;
+            var currentCoord = runState.CurrentMapCoord;
+            var visited = new HashSet<MapCoord>(runState.VisitedMapCoords);
+
+            var pointsByCoord = new Dictionary<MapCoord, MapPoint>();
+            void AddPoint(MapPoint? point)
+            {
+                if (point != null) pointsByCoord[point.coord] = point;
+            }
+            foreach (var point in map.GetAllMapPoints()) AddPoint(point);
+            AddPoint(map.StartingMapPoint);
+            AddPoint(map.BossMapPoint);
+            AddPoint(map.SecondBossMapPoint);
+
+            var availableCoords = new HashSet<MapCoord>();
+            if (isOpen)
+            {
+                var origin = currentCoord.HasValue && pointsByCoord.TryGetValue(currentCoord.Value, out var currentPoint)
+                    ? currentPoint
+                    : map.StartingMapPoint;
+                if (origin != null)
+                {
+                    foreach (var child in origin.Children)
+                    {
+                        if (child != null && !visited.Contains(child.coord))
+                        {
+                            availableCoords.Add(child.coord);
+                        }
+                    }
+                }
+            }
+
+            var nodes = new List<object>();
+            foreach (var point in pointsByCoord.Values.OrderBy(p => p.coord.row).ThenBy(p => p.coord.col))
+            {
+                var isAvailable = availableCoords.Contains(point.coord);
+                var isVisited = visited.Contains(point.coord);
+                var isCurrent = currentCoord.HasValue && currentCoord.Value == point.coord;
+                var state = isAvailable
+                    ? "Travelable"
+                    : (isVisited || isCurrent ? "Traveled" : "Untravelable");
+
+                nodes.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["row"] = point.coord.row,
+                    ["col"] = point.coord.col,
+                    ["node_type"] = TryRead(() => point.PointType.ToString(), ""),
+                    ["state"] = state,
+                    ["visited"] = isVisited,
+                    ["is_current"] = isCurrent,
+                    ["is_available"] = isAvailable,
+                    ["is_start"] = point.coord == map.StartingMapPoint.coord,
+                    ["is_boss"] = point.coord == map.BossMapPoint.coord,
+                    ["is_second_boss"] = map.SecondBossMapPoint != null && point.coord == map.SecondBossMapPoint.coord,
+                    ["parents"] = point.parents
+                        .Where(parent => parent != null)
+                        .OrderBy(parent => parent.coord.row)
+                        .ThenBy(parent => parent.coord.col)
+                        .Select(parent => CoordDict(parent.coord))
+                        .ToArray(),
+                    ["children"] = point.Children
+                        .Where(child => child != null)
+                        .OrderBy(child => child.coord.row)
+                        .ThenBy(child => child.coord.col)
+                        .Select(child => CoordDict(child.coord))
+                        .ToArray()
+                });
+            }
+
+            var availableNodes = nodes
+                .OfType<Dictionary<string, object?>>()
+                .Where(node => (bool)node["is_available"]!)
+                .OrderBy(node => (int)node["row"]!)
+                .ThenBy(node => (int)node["col"]!)
+                .Select((node, index) => new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["index"] = index,
+                    ["row"] = node["row"],
+                    ["col"] = node["col"],
+                    ["node_type"] = node["node_type"],
+                    ["state"] = node["state"],
+                    ["vote_count"] = 0,
+                    ["has_local_vote"] = false,
+                    ["voted_player_ids"] = Array.Empty<string>()
+                })
+                .ToArray();
+
+            return new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["is_open"] = isOpen,
+                ["current_node"] = currentCoord.HasValue ? CoordDict(currentCoord.Value) : null,
+                ["is_travel_enabled"] = isOpen && availableNodes.Length > 0,
+                ["is_traveling"] = false,
+                ["map_generation_count"] = TryRead(() => RunManager.Instance.MapSelectionSynchronizer.MapGenerationCount, 0),
+                ["rows"] = TryRead(() => map.GetRowCount(), 0),
+                ["cols"] = TryRead(() => map.GetColumnCount(), 0),
+                ["starting_node"] = CoordDict(map.StartingMapPoint.coord),
+                ["boss_node"] = CoordDict(map.BossMapPoint.coord),
+                ["second_boss_node"] = map.SecondBossMapPoint != null ? CoordDict(map.SecondBossMapPoint.coord) : null,
+                ["nodes"] = nodes.ToArray(),
+                ["available_nodes"] = availableNodes,
+                ["local_vote"] = null,
+                ["player_votes"] = Array.Empty<object>()
+            };
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"[{ModInfo.Id}] failed to read map: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static Dictionary<string, object?>? BuildShopStub(string screen)
+    {
+        if (screen != "SHOP")
+        {
+            return null;
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["is_open"] = false,
+            ["can_open"] = false,
+            ["can_close"] = false,
+            ["cards"] = Array.Empty<object>(),
+            ["relics"] = Array.Empty<object>(),
+            ["potions"] = Array.Empty<object>(),
+            ["card_removal"] = null,
+            ["is_blitz"] = false,
+            ["blitz_choices_remaining"] = null,
+            ["blitz_entries"] = Array.Empty<object>()
+        };
+    }
+
+    private static Dictionary<string, object?>? BuildCombatStub(string screen, bool inCombat)
+    {
+        if (screen != "COMBAT" && !inCombat)
+        {
+            return null;
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["action_readiness"] = new Dictionary<string, object?>
+            {
+                ["can_use_combat_actions"] = false,
+                ["reason"] = "read-only-mvp"
+            },
+            ["player"] = new Dictionary<string, object?>(),
+            ["players"] = Array.Empty<object>(),
+            ["hand"] = Array.Empty<object>(),
+            ["enemies"] = Array.Empty<object>(),
+            ["end_turn_will_kill_player"] = false,
+            ["lethal_risks"] = Array.Empty<object>()
+        };
+    }
+
+    private static Dictionary<string, object?> CoordDict(MapCoord coord) => new(StringComparer.Ordinal)
+    {
+        ["row"] = coord.row,
+        ["col"] = coord.col
+    };
+
+    private static string ResolveScreen(IScreenContext? screenContext)
+    {
+        if (screenContext == null)
+        {
+            return "UNKNOWN";
+        }
+
+        var typeName = screenContext.GetType().Name;
+        switch (typeName)
+        {
+            case "NMainMenu":
+            case "NSubmenu":
+            case "NLogoAnimation":
+            case "NSingleplayerSubmenu":
+            case "NCharacterSelectScreen":
+            case "NCustomRunScreen":
+                return typeName is "NCharacterSelectScreen" or "NCustomRunScreen" ? "CHARACTER_SELECT" : "MAIN_MENU";
+            case "NMapScreen":
+            case "NMapRoom":
+                return "MAP";
+            case "NCombatRoom":
+                return "COMBAT";
+            case "NMerchantRoom":
+            case "NMerchantInventory":
+            case "NBlitzMerchantRoom":
+                return "SHOP";
+            case "NRestSiteRoom":
+                return "REST";
+            case "NEventRoom":
+                return "EVENT";
+            case "NRewardsScreen":
+            case "NCardRewardSelectionScreen":
+                return "REWARD";
+            case "NChooseARelicSelection":
+                return "RELIC_SELECTION";
+            case "NTreasureRoom":
+                return "CHEST";
+            case "NGameOverScreen":
+                return "GAME_OVER";
+            case "NUnlockScreen":
+                return "UNLOCK";
+            case "NCapstoneSubmenuStack":
+                return "CAPSTONE_SELECTION";
+            case "NCardsViewScreen":
+                return "CARDS_VIEW";
+            default:
+                if (typeName.Contains("Deck", StringComparison.Ordinal) ||
+                    typeName.Contains("CardSelection", StringComparison.Ordinal) ||
+                    typeName.Contains("CardGridSelection", StringComparison.Ordinal))
+                {
+                    return "CARD_SELECTION";
+                }
+
+                lock (ScreenLogLock)
+                {
+                    if (LoggedScreenTypes.Add(typeName))
+                    {
+                        Log.Warn($"[{ModInfo.Id}] unhandled screen type: {screenContext.GetType().FullName}");
+                    }
+                }
+                return "UNKNOWN";
+        }
+    }
+
+    private static T TryRead<T>(Func<T> read, T fallback)
+    {
+        try
+        {
+            var value = read();
+            return value == null ? fallback : value;
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
+    private static string GetGameVersion()
+    {
+        if (_gameVersion != null)
+        {
+            return _gameVersion;
+        }
+
+        try
+        {
+            var assemblyDir = Path.GetDirectoryName(typeof(RunManager).Assembly.Location);
+            if (!string.IsNullOrEmpty(assemblyDir))
+            {
+                var releaseInfoPath = Path.GetFullPath(Path.Combine(assemblyDir, "..", "release_info.json"));
+                if (File.Exists(releaseInfoPath))
+                {
+                    using var document = JsonDocument.Parse(File.ReadAllText(releaseInfoPath));
+                    if (document.RootElement.TryGetProperty("version", out var version) &&
+                        version.ValueKind == JsonValueKind.String)
+                    {
+                        _gameVersion = version.GetString();
+                        return _gameVersion ?? "unknown";
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Keep health endpoint usable even if release_info.json is unavailable.
+        }
+
+        _gameVersion = "unknown";
+        return _gameVersion;
+    }
+}

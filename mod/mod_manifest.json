@@ -1,0 +1,13 @@
+{
+  "id": "STS2Remote",
+  "pck_name": "STS2Remote",
+  "name": "STS2 Remote",
+  "author": "",
+  "description": "轻量本地网页遥控接口，用于 sts2-web 的独立开源实现。",
+  "version": "0.1.0",
+  "min_game_version": "0.115.0",
+  "has_pck": true,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}

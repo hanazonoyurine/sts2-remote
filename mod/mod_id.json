@@ -1,0 +1,11 @@
+{
+  "id": "STS2Remote",
+  "name": "STS2 Remote",
+  "author": "",
+  "version": "0.1.0",
+  "min_game_version": "0.115.0",
+  "has_pck": true,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}
