@@ -25,7 +25,7 @@
 ### Mod
 
 - **状态与动作**：`/health`、`/state`（含紧凑视图）、`/snapshot`、`/actions`、`POST /action`，覆盖主菜单、新开局/角色选择、地图、战斗、药水、商店、事件、休息、宝箱、奖励备选、选牌/遗物、时间线/解锁、水晶球、牌堆查看、卡牌预览、撤销结束回合、结局与返回主菜单。
-- **快速 SL / 保存退出**：`quick_sl`、`save_and_quit`，仅单人进行中的对局可用。
+- **快速 SL / 保存退出**：`quick_sl`、`save_and_quit`，仅单人进行中的对局可用；暂停菜单末尾也会注入「快速 SL」按钮，与网页端共用同一套原地重载流程。
 - **事件流**：`GET /events/stream` 支持 `Last-Event-ID` / `?since=` 回放最近 128 条事件，15 秒心跳。
 - **网页数据接口**：`GET /data` 与 `GET /data/{collection}` 提供 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，支持 `ETag` / `304`。
 - **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`。

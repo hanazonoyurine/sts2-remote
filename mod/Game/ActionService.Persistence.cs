@@ -1,22 +1,15 @@
-using System.Reflection;
 using Godot;
 using MegaCrit.Sts2.Core.Logging;
-using MegaCrit.Sts2.Core.Multiplayer;
-using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Audio;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
-using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Saves;
 
 namespace Sts2Remote.Game;
 
 internal static partial class ActionService
 {
-    private static int _quickReloading;
-
     private static async Task<ActionOutcome> ExecuteSaveAndQuitAsync()
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
@@ -86,91 +79,26 @@ internal static partial class ActionService
             });
         }
 
-        if (Interlocked.Exchange(ref _quickReloading, 1) != 0)
-        {
-            throw new ApiException(409, "busy", "A quick SL reload is already running.", new { action = "quick_sl" }, retryable: true);
-        }
-
         var game = NGame.Instance;
         if (game == null || !GodotObject.IsInstanceValid(game))
         {
-            Interlocked.Exchange(ref _quickReloading, 0);
             throw new ApiException(503, "state_unavailable", "Game instance is unavailable.", new { action = "quick_sl" }, retryable: true);
         }
 
-        try
+        // Shares the pause-menu 「快速 SL」 button implementation and its in-flight guard.
+        var result = await QuickReloadFeature.TryQuickReloadAsync("api");
+        if (!result.Ok)
         {
-            var save = SaveManager.Instance;
-            var pendingSave = save.CurrentRunSaveTask;
-            if (pendingSave != null)
+            if (result.Busy)
             {
-                try
-                {
-                    await pendingSave;
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn($"[{ModInfo.Id}] quick_sl: pending run save task failed: {ex.Message}");
-                }
+                throw new ApiException(409, "busy", result.Message, new { action = "quick_sl" }, retryable: true);
             }
 
-            var read = save.LoadRunSave();
-            if (!read.Success || read.SaveData == null)
-            {
-                throw new ApiException(409, "invalid_action", "Cannot read the current run save.", new
-                {
-                    action = "quick_sl",
-                    status = read.Status,
-                    error = read.ErrorMessage
-                });
-            }
-
-            var saved = read.SaveData;
-            var newState = RunState.FromSerializable(saved);
-
-            await game.Transition.FadeOut(0.8f);
-            try
-            {
-                NRunMusicController.Instance?.StopMusic();
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"[{ModInfo.Id}] quick_sl: failed to stop music: {ex.Message}");
-            }
-
-            var runManager = RunManager.Instance!;
-            runManager.CleanUp();
-            runManager.IsPaused = false;
-            await runManager.SetUpSavedSingleplayer(newState, saved);
-            game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
-            await game.LoadRun(newState, saved.PreFinishedRoom);
-            await game.Transition.FadeIn();
-        }
-        catch (Exception ex) when (ex is not ApiException)
-        {
-            Log.Error($"[{ModInfo.Id}] quick_sl failed: {ex}");
-            try
-            {
-                var fallbackGame = NGame.Instance;
-                if (fallbackGame != null && GodotObject.IsInstanceValid(fallbackGame) && fallbackGame.Transition.InTransition)
-                {
-                    await fallbackGame.Transition.FadeIn();
-                }
-            }
-            catch (Exception fadeEx)
-            {
-                Log.Warn($"[{ModInfo.Id}] quick_sl: failed to fade back in after error: {fadeEx.Message}");
-            }
-
-            throw new ApiException(409, "invalid_action", $"Quick SL failed: {ex.Message}", new
+            throw new ApiException(409, "invalid_action", result.Message, new
             {
                 action = "quick_sl",
                 screen = GameStateReader.ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen())
             });
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _quickReloading, 0);
         }
 
         var settled = await WaitForConditionAsync(() =>

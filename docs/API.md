@@ -87,7 +87,7 @@ Content-Type: application/json
 
 说明：
 
-- `quick_sl` 仅在单人进行中的对局可用：等待自动存档落盘后原地重载，不回到主菜单。
+- `quick_sl` 仅在单人进行中的对局可用：等待自动存档落盘后原地重载，不回到主菜单；与暂停菜单末尾的「快速 SL」按钮共用同一套流程。
 - `save_and_quit` 仅单人进行中的对局可用：停止音乐并返回主菜单。
 - 隐藏窗口动作仅 Windows 生效；`state.window` 返回 `{ visible, hidden, hotkey, audio_muted }`，全局快捷键默认 `Ctrl+Alt+H`。只隐藏窗口，不会隐藏任务管理器中的进程。
 

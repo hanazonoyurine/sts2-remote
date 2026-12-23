@@ -19,6 +19,7 @@ public static class ModEntry
             Log.Info($"{LogTag} initializing v{ModInfo.Version}");
             RegisterLifecycleHooks();
             GameThread.Capture();
+            QuickReloadFeature.Initialize();
             WindowVisibilityService.StartHotkeyListener();
 
             if (ApiServer.Instance.Start())
