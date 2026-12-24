@@ -19,6 +19,7 @@ public static class ModEntry
             Log.Info($"{LogTag} initializing v{ModInfo.Version}");
             RegisterLifecycleHooks();
             GameThread.Capture();
+            BackButtonFocusFixFeature.Initialize();
             QuickReloadFeature.Initialize();
             WindowVisibilityService.StartHotkeyListener();
 

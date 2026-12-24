@@ -510,8 +510,9 @@ body.mobile-ui .blitzmap { height: 40px; }
 /* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头 + 悬停金色描边。
    游戏内按钮贴在最左边缘，底图左侧约 1/5 被视口裁掉；底图/描边同用资源接口的
    300×202 画布映射，让描边自动对齐底图轮廓（左侧同样被视口裁掉，只露上/下/右侧）。
-   悬停只淡入金色描边（0.05s）；按下以左边缘为中心缩到 0.95（0.25s）、
-   保留红色底图仅整体压暗到 75%（对齐 modulate Colors.Gray，不变灰），描边淡出。 */
+   悬停 0.05s 放大到 1.05 并淡入金色描边；移出 0.5s Expo Out 缩回 1.0、描边淡出；
+   按下 0.25s 缩回 1.0、底图与箭头按游戏 modulate Colors.Gray 实测结果压暗到 75%
+   （保留红色，不做灰度），描边淡出。缩放轴对齐游戏 pivot（左边缘外、偏上）。 */
 .pause-back {
   position: absolute; left: 0; bottom: 122px;
   width: 100px; height: 64px; padding: 0; margin: 0;
@@ -519,8 +520,8 @@ body.mobile-ui .blitzmap { height: 40px; }
   background: transparent;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
   cursor: pointer;
-  transform-origin: left center;
-  transition: transform .25s cubic-bezier(.16, 1, .3, 1);
+  transform-origin: -11px 18px;
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1);
   -webkit-tap-highlight-color: transparent;
 }
 .pause-back::before,
@@ -558,7 +559,12 @@ body.mobile-ui .blitzmap { height: 40px; }
   pointer-events: none;
   transition: filter .25s ease;
 }
-/* 悬停/键盘聚焦：对齐 NBackButton.OnFocus，仅 0.05s 淡入金色描边 */
+/* 悬停/键盘聚焦：对齐 NBackButton.OnFocus，0.05s 放大到 1.05 并淡入金色描边 */
+.pause-back:hover,
+.pause-back:focus-visible {
+  transform: scale(1.05);
+  transition-duration: .05s;
+}
 .pause-back:hover::before,
 .pause-back:focus-visible::before {
   opacity: 1;
@@ -571,9 +577,9 @@ button.pause-back:focus-visible:not(:disabled) {
   border-color: transparent;
   background: transparent;
 }
-/* 按下：以左边缘为中心缩到 0.95，底图与箭头同步压暗（保留红色，不做灰度），描边淡出 */
+/* 按下：对齐 OnPress，0.25s 缩回 1.0，底图与箭头同步压暗（保留红色，不做灰度），描边淡出 */
 .pause-back:active {
-  transform: scale(.95);
+  transform: scale(1);
   transition-duration: .25s;
 }
 .pause-back:active::before { opacity: 0; transition-duration: .25s; }
