@@ -2056,7 +2056,8 @@ body.mobile-ui main > :first-child { margin-top: auto; }
   width: 1292.8px;
   height: 50.5px;
   transform: translateX(-50%) scaleY(-1);
-  transform-origin: 50% 100%;
+  /* 绕自身中心翻转，保持在底栏上方覆盖；绕底边翻转会把整张底图翻到底栏下方不可见 */
+  transform-origin: 50% 50%;
   background: var(--topbar-bg-url) center / 100% 100% no-repeat;
   pointer-events: none;
   z-index: 0;
