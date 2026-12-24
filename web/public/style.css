@@ -508,32 +508,41 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
 
 /* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头 + 悬停金色描边。
-   底图源图 300×202，有效内容区域为 (0,27)-(255,156)；按 118px 宽等比铺开后
-   裁掉四周透明留白（100×51 正好填满按钮）。描边按游戏 NBackButton 实现：
-   白色轮廓贴图（259×137，四周比底图大 3px，换算到 100×51 为外扩 1~1.5px）
-   着色成 #f0b400、Additive 加色混合，放在红色横幅下层，悬停 0.05s 淡入并放大。 */
+   底图源图 300×202，有效内容区域为 (0,27)-(255,156)；按游戏实际显示比例
+   拉伸铺满 100×64 按钮。描边按游戏 NBackButton 实现：
+   白色轮廓贴图着色成 #f0b400、Additive 加色混合，放在红色横幅下层（外扩 2.5px），
+   悬停 0.05s 淡入并放大，移出 0.5s 淡出。 */
 .pause-back {
   --pause-back-scale: 1;
-  position: absolute; left: 4px; bottom: 122px;
-  width: 100px; height: 51px; padding: 0; margin: 0;
+  position: absolute; left: 6px; bottom: 122px;
+  width: 100px; height: 64px; padding: 0; margin: 0;
   border: 0; border-radius: 0;
   background: transparent;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
   cursor: pointer;
   transition: none;
   -webkit-tap-highlight-color: transparent;
 }
 .pause-back::before {
   content: "";
-  position: absolute; left: -1px; top: -1.5px; width: 102px; height: 54px;
+  position: absolute; left: 0; top: -2px; width: 102px; height: 68px;
   z-index: 0;
   background-color: #f0b400;
-  -webkit-mask: var(--pause-back-outline-url) center / 100% 100% no-repeat;
-  mask: var(--pause-back-outline-url) center / 100% 100% no-repeat;
+  /* 资源接口返回的轮廓图是 300×202 带透明边距版本，轮廓内容 bbox 为 (0,24)-(258,159)；
+     按该内容区域对齐到红色横幅（左缘对齐，上/下/右各外扩 2px），还原游戏左侧不露金边的形态。 */
+  -webkit-mask-image: var(--pause-back-outline-url);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 118.6px 101.75px;
+  -webkit-mask-position: 0 -12.09px;
+  mask-image: var(--pause-back-outline-url);
+  mask-repeat: no-repeat;
+  mask-size: 118.6px 101.75px;
+  mask-position: 0 -12.09px;
   mix-blend-mode: plus-lighter;
   opacity: 0;
   pointer-events: none;
   transform: scale(var(--pause-back-scale));
-  transform-origin: center;
+  transform-origin: 50px 34px;
   transition: transform .5s cubic-bezier(.16, 1, .3, 1), opacity .5s ease;
 }
 @supports not (mix-blend-mode: plus-lighter) {
@@ -542,15 +551,14 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-back::after {
   content: "";
   position: absolute; inset: 0; z-index: 1;
-  background: var(--pause-back-url) 0 -10.6px / 118px auto no-repeat;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
+  background: var(--pause-back-url) 0 -13.4px / 117.65px 100.2px no-repeat;
   pointer-events: none;
   transform: scale(var(--pause-back-scale));
   transform-origin: center;
   transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter .25s ease;
 }
 .pause-back-arrow {
-  position: absolute; left: 22px; top: 3px; width: 48px; height: 48px;
+  position: absolute; left: 17px; top: 5px; width: 54px; height: 54px;
   z-index: 2;
   background: var(--pause-arrow-url) center / contain no-repeat;
   pointer-events: none;
@@ -583,7 +591,7 @@ button.pause-back:focus-visible:not(:disabled) {
 .pause-back:active { --pause-back-scale: 1; }
 .pause-back:active::before { opacity: 0; transition-duration: .25s; }
 .pause-back:active::after {
-  filter: grayscale(.75) brightness(.55) drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
+  filter: grayscale(.75) brightness(.55);
   transition-duration: .25s;
 }
 .pause-back:active .pause-back-arrow { opacity: .6; transition-duration: .25s; }
