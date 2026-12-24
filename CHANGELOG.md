@@ -13,6 +13,7 @@
 
 ### 修复
 
+- 修复暂停菜单左下角返回键显示：按 `back_button` 贴图有效内容区域裁切透明留白，红色横幅完整铺满按钮，返回箭头收进横幅内不再溢出；悬停时保留红色横幅底图与缩放反馈，不再被全局按钮悬停样式覆盖成灰色背景。
 - 图标与原画卡框改为由 Mod 的 `/resources/manifest` + `/resources/asset` 按需从游戏 PCK 提取（内嵌 `resource-recipes.json`：1008 个 `icons/<name>`、71 个 `card-native/<name>`），`/data/assets` 新增 `resource_files` 映射，网页端图标/卡框/事件头像统一切到 API 加载；干净开源仓库 + 游戏 + Mod 即可显示全部图标与原画卡框，不再依赖本地静态游戏图片。
 - 修复 Mod 资源派生缓存中 `RecolorRgba` 原地修改缓存源图导致后续条目串色（尤其原画卡框横幅变灰）的问题，并升级 manifest 版本到 v9 使旧缓存失效。
 - 恢复游戏暂停菜单末尾的「快速 SL」按钮（单人局内注入，`quick_sl` API 复用同一实现与并发保护）。

@@ -506,19 +506,36 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-btn:disabled { opacity: .42; filter: grayscale(.65); cursor: default; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
 
-/* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头，点击返回/继续 */
+/* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头，点击返回/继续。
+   源图 300×202，有效内容区域为 (0,27)-(255,156)；按 118px 宽等比铺开后
+   裁掉四周透明留白（100×51 正好填满按钮），避免箭头超出红横幅或被压扁。 */
 .pause-back {
   position: absolute; left: 4px; bottom: 122px;
-  width: 100px; height: 55px; padding: 0; margin: 0;
-  border: 0; background: var(--pause-back-url) center / 100% 100% no-repeat;
+  width: 100px; height: 51px; padding: 0; margin: 0;
+  border: 0;
+  background-color: transparent;
+  background-image: var(--pause-back-url);
+  background-position: 0 -10.6px;
+  background-size: 118px auto;
+  background-repeat: no-repeat;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
   cursor: pointer;
   transition: transform .12s ease;
 }
 .pause-back:hover { transform: scale(1.05); }
 .pause-back:active { transform: scale(.97); }
+/* 覆盖全局 button:hover 的灰色背景/金色边框，悬停时保留红色横幅底图 */
+button.pause-back:hover:not(:disabled),
+button.pause-back:active:not(:disabled) {
+  border-color: transparent;
+  background-color: transparent;
+  background-image: var(--pause-back-url);
+  background-position: 0 -10.6px;
+  background-size: 118px auto;
+  background-repeat: no-repeat;
+}
 .pause-back-arrow {
-  position: absolute; left: 33px; top: 7px; width: 40px; height: 40px;
+  position: absolute; left: 22px; top: 3px; width: 48px; height: 48px;
   background: var(--pause-arrow-url) center / contain no-repeat;
   pointer-events: none;
 }
