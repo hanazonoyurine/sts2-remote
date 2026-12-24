@@ -508,77 +508,61 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
 
 /* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头 + 悬停金色描边。
-   底图源图 300×202，有效内容区域为 (0,27)-(255,156)；按游戏实际显示比例
-   拉伸铺满 100×64 按钮。描边按游戏 NBackButton 实现：
-   白色轮廓贴图着色成 #f0b400、Additive 加色混合，放在红色横幅下层（外扩 2.5px），
-   悬停 0.05s 淡入并放大，移出 0.5s 淡出。 */
+   游戏内按钮贴在最左边缘，底图左侧约 1/5 被视口裁掉；底图/描边同用资源接口的
+   300×202 画布映射，让描边自动对齐底图轮廓（左侧同样被视口裁掉，只露上/下/右侧）。
+   悬停只淡入金色描边（0.05s）；按下以左边缘为中心缩到 0.95（0.25s）、
+   保留红色底图仅整体压暗到 75%（对齐 modulate Colors.Gray，不变灰），描边淡出。 */
 .pause-back {
-  --pause-back-scale: 1;
-  position: absolute; left: 6px; bottom: 122px;
+  position: absolute; left: 0; bottom: 122px;
   width: 100px; height: 64px; padding: 0; margin: 0;
   border: 0; border-radius: 0;
   background: transparent;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
   cursor: pointer;
-  transition: none;
+  transform-origin: left center;
+  transition: transform .25s cubic-bezier(.16, 1, .3, 1);
   -webkit-tap-highlight-color: transparent;
 }
-.pause-back::before {
+.pause-back::before,
+.pause-back::after {
   content: "";
-  position: absolute; left: 0; top: -2px; width: 102px; height: 68px;
+  position: absolute; left: -26.5px; top: -13.4px;
+  width: 148.85px; height: 100.2px;
+  pointer-events: none;
+}
+.pause-back::before {
+  left: -28px; top: -14.4px;
+  width: 151.85px; height: 102.2px;
   z-index: 0;
   background-color: #f0b400;
-  /* 资源接口返回的轮廓图是 300×202 带透明边距版本，轮廓内容 bbox 为 (0,24)-(258,159)；
-     按该内容区域对齐到红色横幅（左缘对齐，上/下/右各外扩 2px），还原游戏左侧不露金边的形态。 */
-  -webkit-mask-image: var(--pause-back-outline-url);
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: 118.6px 101.75px;
-  -webkit-mask-position: 0 -12.09px;
-  mask-image: var(--pause-back-outline-url);
-  mask-repeat: no-repeat;
-  mask-size: 118.6px 101.75px;
-  mask-position: 0 -12.09px;
+  /* 轮廓与底图同用 300×202 画布，并整体放大约 2% 对齐游戏 Outline 比 Image
+     大一圈的 Rect：轮廓内容 bbox (0,24)-(258,159) 因此比底图上/下/右各外扩约 2px。 */
+  -webkit-mask: var(--pause-back-outline-url) 0 0 / 100% 100% no-repeat;
+  mask: var(--pause-back-outline-url) 0 0 / 100% 100% no-repeat;
   mix-blend-mode: plus-lighter;
   opacity: 0;
-  pointer-events: none;
-  transform: scale(var(--pause-back-scale));
-  transform-origin: 50px 34px;
-  transition: transform .5s cubic-bezier(.16, 1, .3, 1), opacity .5s ease;
+  transition: opacity .5s ease;
 }
 @supports not (mix-blend-mode: plus-lighter) {
   .pause-back::before { mix-blend-mode: screen; }
 }
 .pause-back::after {
-  content: "";
-  position: absolute; inset: 0; z-index: 1;
-  background: var(--pause-back-url) 0 -13.4px / 117.65px 100.2px no-repeat;
-  pointer-events: none;
-  transform: scale(var(--pause-back-scale));
-  transform-origin: center;
-  transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter .25s ease;
+  z-index: 1;
+  background: var(--pause-back-url) 0 0 / 100% 100% no-repeat;
+  transition: filter .25s ease;
 }
 .pause-back-arrow {
   position: absolute; left: 17px; top: 5px; width: 54px; height: 54px;
   z-index: 2;
   background: var(--pause-arrow-url) center / contain no-repeat;
   pointer-events: none;
-  transform: scale(var(--pause-back-scale));
-  transform-origin: center;
-  transition: transform .5s cubic-bezier(.16, 1, .3, 1), opacity .25s ease;
+  transition: filter .25s ease;
 }
-/* 悬停/键盘聚焦：对齐 NBackButton.OnFocus，0.05s 放大并淡入金色描边 */
-.pause-back:hover,
-.pause-back:focus-visible { --pause-back-scale: 1.05; }
+/* 悬停/键盘聚焦：对齐 NBackButton.OnFocus，仅 0.05s 淡入金色描边 */
 .pause-back:hover::before,
 .pause-back:focus-visible::before {
   opacity: 1;
-  transition: transform .05s ease, opacity .05s ease;
-}
-.pause-back:hover::after,
-.pause-back:focus-visible::after,
-.pause-back:hover .pause-back-arrow,
-.pause-back:focus-visible .pause-back-arrow {
-  transition-duration: .05s;
+  transition: opacity .05s ease;
 }
 /* 覆盖全局 button:hover 的灰色背景/金色边框，悬停时保持透明按钮底 */
 button.pause-back:hover:not(:disabled),
@@ -587,14 +571,17 @@ button.pause-back:focus-visible:not(:disabled) {
   border-color: transparent;
   background: transparent;
 }
-/* 按下：对齐 OnPress，0.25s 缩回、底图变灰、描边淡出 */
-.pause-back:active { --pause-back-scale: 1; }
-.pause-back:active::before { opacity: 0; transition-duration: .25s; }
-.pause-back:active::after {
-  filter: grayscale(.75) brightness(.55);
+/* 按下：以左边缘为中心缩到 0.95，底图与箭头同步压暗（保留红色，不做灰度），描边淡出 */
+.pause-back:active {
+  transform: scale(.95);
   transition-duration: .25s;
 }
-.pause-back:active .pause-back-arrow { opacity: .6; transition-duration: .25s; }
+.pause-back:active::before { opacity: 0; transition-duration: .25s; }
+.pause-back:active::after,
+.pause-back:active .pause-back-arrow {
+  filter: brightness(.75);
+  transition-duration: .25s;
+}
 
 /* 放弃确认弹窗：游戏 VerticalPopup（522×600 按 0.5 倍缩放），底图同 popup_vertical */
 .pause-confirm {
