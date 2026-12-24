@@ -7579,7 +7579,7 @@ function renderSelection() {
           ${has('proceed') ? actionBtn('proceed', t('PROCEED.title', '继续'), { primary: true }) : ''}
         </div>
       </div>
-      <div class="hand" style="margin-top:10px">${cards || '<span class="empty">没有卡牌</span>'}</div>
+      <div class="hand flow-cards selection-cards" style="margin-top:10px">${cards || '<span class="empty">没有卡牌</span>'}</div>
     </div>`;
 }
 

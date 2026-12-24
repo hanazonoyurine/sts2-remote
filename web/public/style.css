@@ -1714,6 +1714,7 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 .hand.flow-cards { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .hand.flow-cards > .hand-card { flex: 0 0 auto; width: auto; align-self: flex-start; }
 .hand.flow-cards > .hand-card > .card { width: auto; height: var(--fh, auto); }
+.hand.flow-cards.selection-cards > .card { flex: 0 0 auto; height: var(--fh, auto); }
 /* 堆叠角标压在卡牌下边框上，不再靠额外 padding 占一行 */
 .hand.flow-cards > .hand-card.stacked > .card { padding-bottom: 8px; }
 .hand.flow-cards .hand-count { right: 5px; bottom: -6px; padding: 0; background: none; text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 4px #000; }
