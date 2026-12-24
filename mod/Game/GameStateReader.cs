@@ -596,6 +596,10 @@ internal static partial class GameStateReader
         {
             return "CARD_PILE";
         }
+        if (screenContext is NCardGridSelectionScreen)
+        {
+            return "CARD_SELECTION";
+        }
         if (screenContext is NInspectCardScreen)
         {
             return "CARD_INSPECT";

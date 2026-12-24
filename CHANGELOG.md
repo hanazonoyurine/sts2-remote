@@ -8,6 +8,7 @@
 
 - 恢复游戏暂停菜单末尾的「快速 SL」按钮（单人局内注入，`quick_sl` API 复用同一实现与并发保护）。
 - 恢复事件选项的 `has_relic_preview` 字段，修复先古之民事件选项的遗物图标不显示。
+- 修复 `NSimpleCardSelectScreen`（如“齿轮玻璃”的选牌加入牌组界面）被识别为 `UNKNOWN` 导致网页端显示“未适配的界面”的问题，按 `CARD_SELECTION` 暴露选牌状态与操作。
 
 ### 变更
 
