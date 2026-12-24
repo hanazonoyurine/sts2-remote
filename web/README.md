@@ -52,7 +52,8 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 | `HOST` | `127.0.0.1` | 监听地址；对外监听必须配置令牌 |
 | `TOKEN` | 读取 `token.txt` | 访问令牌；对外监听且无令牌时拒绝启动 |
 | `NO_OPEN` | 空 | 设为 `1` 不自动打开浏览器 |
-| `STS2_GAME_URL` | `steam://rungameid/2868840` | 启动游戏使用的 URL |
+| `STS2_GAME_URL` | `steam://rungameid/2868840` | 启动游戏的 Steam URL；默认会解析 appid 后改为静默调用 `steam.exe -applaunch`，仅非 Steam URL 或找不到 Steam 时退回 URL 协议启动 |
+| `STS2_STEAM_EXE` | 读取注册表 `HKCU\Software\Valve\Steam\SteamExe` / 默认安装路径 | 手动指定 `steam.exe` 路径（静默启动时使用） |
 | `STS2_MOD_REPO` / `STS2_MOD_ZIP_URL` / `STS2_MOD_ZIP_PATH` | 空 | Mod 一键安装来源 |
 | `STS2_GAME_DIR` / `STS2_MODS_DIR` | 自动检测 | 游戏 / Mods 目录 |
 

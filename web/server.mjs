@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exec, execFile } from 'node:child_process';
+import { exec, execFile, execFileSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
@@ -208,6 +208,41 @@ function sendJson(res, status, payload) {
 
 const GAME_LAUNCH_URL = process.env.STS2_GAME_URL || 'steam://rungameid/2868840';
 
+/* 直接调用 steam.exe -applaunch <appid>，避免走 steam:// URL 协议弹起 Steam 主窗口/启动中提示。
+   找不到 Steam 或 URL 不是默认 rungameid 形式时，退回原来的 URL 协议启动。 */
+function steamAppIdFromUrl(raw) {
+  const m = /^steam:\/\/rungameid\/(\d+)/i.exec(String(raw || '').trim());
+  return m ? m[1] : '';
+}
+
+function findSteamExe() {
+  if (process.platform !== 'win32') return '';
+  if (process.env.STS2_STEAM_EXE && fs.existsSync(process.env.STS2_STEAM_EXE)) return process.env.STS2_STEAM_EXE;
+  const candidates = [];
+  try {
+    const out = execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamExe'], {
+      encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000,
+    });
+    const m = /SteamExe\s+REG_\w+\s+(.+)/i.exec(out);
+    if (m) candidates.push(m[1].trim().replace(/\//g, '\\'));
+  } catch { /* 注册表读取失败时走默认路径 */ }
+  candidates.push(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam', 'steam.exe'));
+  candidates.push(path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam', 'steam.exe'));
+  return candidates.find((p) => { try { return fs.existsSync(p); } catch { return false; } }) || '';
+}
+
+function isSteamRunning() {
+  if (process.platform !== 'win32') return false;
+  try {
+    const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq steam.exe', '/NH'], {
+      encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000,
+    });
+    return /steam\.exe/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
 function requestOriginAllowed(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
@@ -286,6 +321,20 @@ async function handleGameControl(req, res, url) {
     const backend = await checkBackend();
     if (backend.up) {
       sendJson(res, 200, { ok: true, data: { status: 'already_running', running: true, api_ready: true } });
+      return;
+    }
+    const appId = steamAppIdFromUrl(GAME_LAUNCH_URL);
+    const steamExe = appId ? findSteamExe() : '';
+    if (steamExe) {
+      // Steam 已在后台运行时直接 -applaunch，不会弹出 Steam 窗口；Steam 未启动时加 -silent 尽量只驻留托盘
+      const args = isSteamRunning() ? ['-applaunch', appId] : ['-silent', '-applaunch', appId];
+      execFile(steamExe, args, { windowsHide: true }, (err) => {
+        if (err) {
+          sendJson(res, 500, { ok: false, error: { message: `启动游戏失败：${err.message}` } });
+        } else {
+          sendJson(res, 200, { ok: true, data: { status: 'launched' } });
+        }
+      });
       return;
     }
     const command = process.platform === 'win32'
