@@ -15,6 +15,7 @@
 ### 变更
 
 - 网页端对局内顶栏改用游戏顶栏底图（经 `/resources/asset` 按需加载）：按游戏逻辑 2560×100×1.01 换算为固定 1292.8×50.5 CSS px、水平居中裁切，石边与投影探出 40px 内容区；快速模式缩放顶栏时背景同步缩放，接口不可用时回退原面板底色。
+- 移动端底栏复用同一张顶栏底图并上下翻转显示（内容区高 40px，石边与投影探出底栏上方）；角色头像和药水栏加上游戏 `top_bar_char_backdrop` 底框（药水栏按游戏 32px 九宫格以 16px border-image 绘制），桌面顶栏药水栏同步生效。
 - 网页端 9 个 WOFF2 字体子集改为随仓库分发（`web/public/fonts/`，SIL OFL 1.1，内部字体名已去除保留名并附 `OFL.txt` 与归属说明），干净仓库无需本地生成或回退系统字体。
 - 新增通用 Spine 资源提取接口：`GET /resources/spine/manifest` 汇总 PCK 中 170 套骨架及其图集、贴图页映射，`GET /resources/spine/bundle?key=<key>` 返回 atlas 文本、base64 Spine 二进制骨架与贴图页 key；贴图仍由 `/resources/asset` 按需解码，不局限于选角背景。
 - 合并为单仓库（monorepo）：原独立仓库 `sts2-web` 源码迁入 `web/`，与 `mod/` 同仓库维护，许可证保持 MIT；版本继续同步发布。
