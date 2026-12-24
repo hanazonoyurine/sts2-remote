@@ -105,15 +105,37 @@ body {
   box-shadow: 0 0 0 1px var(--line);
 }
 
-/* ---------- 顶栏 ---------- */
+/* ---------- 顶栏 ----------
+   .top 的内容区高 40 CSS px（游戏 80 逻辑像素的 0.5 倍）。
+   游戏顶栏背景 BgImage 是固定 2560×100 再乘 1.01 的 2585.6×101 逻辑矩形，
+   从 y=-1 画到 y=100；换算到网页为 1292.8×50.5 CSS px、顶部 -0.5px，
+   其中约 38px 是实色背景，下面约 12px 是探出顶栏底部的石边和投影。
+   背景宽度保持固定并居中，窄屏时像游戏 16:9 那样裁两侧，不压扁贴图。
+   fitTopbar 在快速模式缩放顶栏时会写 --topbar-bg-scale 让背景同步缩放。 */
 .top {
+  --topbar-bg-scale: 1;
   position: relative;
   flex: 0 0 auto;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
+}
+.top::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -0.5px;
+  width: 1292.8px;
+  height: 50.5px;
+  transform: translateX(-50%) scale(var(--topbar-bg-scale, 1));
+  transform-origin: 50% 0;
+  background: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Ftop_bar%2Ftop_bar") center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 0;
 }
 .top[hidden] { display: none; }
 .top-inner {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: flex-start;

@@ -6219,6 +6219,7 @@ function fitTopbar() {
     topInnerEl.style.width = '';
     topInnerEl.style.transform = '';
     topbarEl.style.height = '';
+    topbarEl.style.removeProperty('--topbar-bg-scale');
     fitBlitzMap();
     return;
   }
@@ -6236,12 +6237,14 @@ function fitTopbar() {
   if (scale < 0.9999) {
     topInnerEl.style.width = naturalW + 'px';
     topInnerEl.style.transform = `scale(${scale})`;
-    // 顶栏底边 1px border 不参与缩放，其余高度按缩放后的内容高度计算
-    topbarEl.style.height = (topInnerEl.offsetHeight * scale + 1).toFixed(2) + 'px';
+    // 顶栏背景（.top::before）随内容一起等比缩放，没有边框需要额外计入高度
+    topbarEl.style.setProperty('--topbar-bg-scale', scale.toFixed(4));
+    topbarEl.style.height = (topInnerEl.offsetHeight * scale).toFixed(2) + 'px';
   } else {
     topInnerEl.style.width = '';
     topInnerEl.style.transform = '';
     topbarEl.style.height = '';
+    topbarEl.style.removeProperty('--topbar-bg-scale');
   }
   fitBlitzMap();
 }
