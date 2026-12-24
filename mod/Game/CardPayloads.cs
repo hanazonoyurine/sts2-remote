@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 
@@ -5,6 +6,8 @@ namespace Sts2Remote.Game;
 
 internal static class CardPayloads
 {
+    private static readonly Regex LineBreakRegex = new(@"\s*[\r\n]+\s*", RegexOptions.Compiled);
+
     public static Dictionary<string, object?> Build(CardModel card)
     {
         var raw = RawRulesText(card);
@@ -34,7 +37,7 @@ internal static class CardPayloads
 
         try
         {
-            return card.Description?.GetRawText() ?? string.Empty;
+            return ToSingleLine(card.Description?.GetRawText() ?? string.Empty);
         }
         catch
         {
@@ -55,7 +58,7 @@ internal static class CardPayloads
             var text = card.GetDescriptionForPile(card.Pile?.Type ?? PileType.None, card.CurrentTarget);
             if (!string.IsNullOrWhiteSpace(text))
             {
-                return text;
+                return ToSingleLine(text);
             }
         }
         catch
@@ -63,7 +66,16 @@ internal static class CardPayloads
             // fall back to raw text below
         }
 
-        return rawFallback ?? RawRulesText(card);
+        return ToSingleLine(rawFallback ?? RawRulesText(card));
+    }
+
+    private static string ToSingleLine(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+        return LineBreakRegex.Replace(value, " ").Trim();
     }
 
     private static T Try<T>(Func<T> read, T fallback)

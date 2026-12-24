@@ -14,6 +14,7 @@
 
 - 合并为单仓库（monorepo）：原独立仓库 `sts2-web` 源码迁入 `web/`，与 `mod/` 同仓库维护，许可证保持 MIT；版本继续同步发布。
 - `renderSelection` 选牌界面改用通用的 `flow-cards` 卡牌列表样式，文字模式下卡牌等高、宽度随内容自适应，每行展示更多卡牌。
+- 统一卡牌描述为单行：`/state` 中卡牌的 `rules_text` / `resolved_rules_text` 将换行折叠为空格，与 `/data/cards` 保持一致。
 - `web/scripts/install-mod.ps1` 支持 monorepo 默认解析：未配置来源时自动选用 `build/release/STS2Remote-*.zip`，再回退到 git remote origin 指向的 GitHub Release / 源码构建。
 - `scripts/install-web.ps1` 支持直接从仓库 `web/` 复制纯净源码到独立目录（默认 `..\sts2-web`），保留本地配置、令牌与素材；仍支持本地 ZIP / URL / GitHub 仓库来源。
 - `scripts/package-release.ps1` 增加网页端源码包输出 `sts2-web-<version>.zip` 及 `.sha256`。
