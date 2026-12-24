@@ -28,7 +28,8 @@
 - **快速 SL / 保存退出**：`quick_sl`、`save_and_quit`，仅单人进行中的对局可用；暂停菜单末尾也会注入「快速 SL」按钮，与网页端共用同一套原地重载流程。
 - **事件流**：`GET /events/stream` 支持 `Last-Event-ID` / `?since=` 回放最近 128 条事件，15 秒心跳。
 - **网页数据接口**：`GET /data` 与 `GET /data/{collection}` 提供 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，支持 `ETag` / `304`。
-- **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`；除原始贴图外，还按内嵌配方表即时生成 `icons/<name>`（1008 个图标）和 `card-native/<name>`（71 个原画卡框/横幅/名牌），仓库无需随附游戏图片。
+- **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`；除原始贴图外，还按内嵌配方表即时生成 `icons/<name>`（1008 个图标）和 `card-native/<name>`（71 个原画卡框/横幅/名牌），仓库无需随附游戏图片。`GET /resources/spine/manifest` 与 `GET /resources/spine/bundle?key=...` 提供通用 Spine 骨架/图集/贴图页提取接口（覆盖 PCK 中全部 170 套骨架，供后续选角背景、Boss、怪物、场景等接入）。
+- **字体随仓库分发**：网页端界面与卡面使用的 9 个 WOFF2 字体子集直接放在 `web/public/fonts/`（全部 SIL OFL 1.1，已去除保留字体名并附 `OFL.txt` / 归属说明），干净仓库无需解包游戏字体。
 - **存档查询与游戏启停**：`/save?path=...`、`/game/status`、`/game/launch`、`/game/close`。
 - **一键隐藏窗口**：`hide_game_window` / `show_game_window` / `toggle_game_window`，状态包 `window` 返回 `{ visible, hidden, hotkey, audio_muted }`；隐藏时静音 Master 总线，Windows 全局快捷键 `Ctrl+Alt+H`。
 
@@ -185,7 +186,7 @@ $env:STS2_GAME_DIR="D:/SteamLibrary/steamapps/common/Slay the Spire 2"; python w
 - 目标游戏版本 v0.115.0；游戏更新后模型/本地化结构变化可能需要调整并重新生成 `mod/Data/hover-tips.json`。
 - 多人/联机流程尚未实现，状态中的 `multiplayer` / `multiplayer_lobby` 当前为 `null`。
 - 隐藏窗口与全局快捷键仅支持 Windows；隐藏窗口不会隐藏任务管理器进程。
-- 资源提取依赖本机已安装的游戏 PCK；仓库不附带游戏资源。图标与原画卡框已纳入 Mod 按需提取；字体（`.fontdata` 压缩数据）与 Spine 角色背景暂未迁移，干净仓库下分别回退系统字体与忽略背景。
+- 资源提取依赖本机已安装的游戏 PCK；仓库不附带游戏图片与文本资源。图标、原画卡框与通用 Spine 骨架/图集/贴图页已纳入 Mod 按需提取接口；网页端界面字体已随仓库分发（OFL）。网页端选角背景暂时仍从本地 `public/assets/char_bg/` 读取，干净仓库下回退静态图/忽略背景。
 - 网页端伪装界面仅桌面端可用；经典界面默认文字模式，图标/原画由运行中的 Mod 按需提供，Mod 不可用时才回退本地素材。
 
 ## 路线图

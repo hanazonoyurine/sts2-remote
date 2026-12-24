@@ -1,8 +1,12 @@
-"""从游戏 PCK 中提取思源宋体并裁剪为网页用的 WOFF2。
+"""从游戏 PCK 中提取游戏字体并裁剪为网页用的 WOFF2。
 
 游戏字体以 Godot `.fontdata`（RSCC 分块 zstd 压缩的二进制资源）存在，
 解压后内部是原始 OTF。这里用 fontTools 取出 OTF，并按网页现用到的
-字符集裁剪成 woff2，生成到 public/assets/fonts/。
+字符集裁剪成 woff2，生成到 public/fonts/（随仓库跟踪并打进发布包）。
+
+思源系列（Source Han Serif / Source Code Pro）的 OFL 许可证带保留字体名
+"Source"，裁剪后的子集属于修改版本，因此内部 name 表改名为 Sts* 再入库；
+原版权与许可证信息见 public/fonts/README.md 与 OFL.txt。
 """
 from __future__ import annotations
 
@@ -17,7 +21,7 @@ from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
-OUT_DIR = PUBLIC / "assets" / "fonts"
+OUT_DIR = PUBLIC / "fonts"
 sys.path.insert(0, str(ROOT / "tools"))
 import extract_pck as ep  # noqa: E402
 
@@ -46,6 +50,41 @@ FONTS = [
         ".godot/imported/SourceHanSerifSC-Medium.otf-8b1ba143f94f2163fdbd47c3f56634f6.fontdata",
     ),
 ]
+
+
+# 子集字体的内部 name 表映射（family, subfamily, full name, PostScript name）。
+# 去掉 OFL Reserved Font Name "Source"，见文件头说明。
+RENAMED_NAMES = {
+    "noto-sans-mono-cjk-sc-regular.woff2": ("StsCardSans", "Regular", "StsCardSans Regular", "StsCardSans-Regular"),
+    "kreon-regular.woff2": ("StsKreon", "Regular", "StsKreon Regular", "StsKreon-Regular"),
+    "kreon-bold.woff2": ("StsKreon", "Bold", "StsKreon Bold", "StsKreon-Bold"),
+    "source-han-serif-sc-bold.woff2": ("StsCardSerif", "Bold", "StsCardSerif Bold", "StsCardSerif-Bold"),
+    "source-han-serif-sc-medium.woff2": ("StsCardSerif", "Medium", "StsCardSerif Medium", "StsCardSerif-Medium"),
+}
+
+
+def apply_internal_names(font: TTFont, family: str, subfamily: str, full_name: str, postscript: str) -> None:
+    values = {
+        1: family,
+        2: subfamily,
+        3: f"1.0;{postscript}",
+        4: full_name,
+        6: postscript,
+        16: family,
+        17: subfamily,
+        21: family,
+        25: postscript,
+    }
+    name_table = font["name"]
+    for record in list(name_table.names):
+        if record.nameID in values:
+            name_table.setName(
+                values[record.nameID],
+                record.nameID,
+                record.platformID,
+                record.platEncID,
+                record.langID,
+            )
 
 
 def decompress_rscc(data: bytes) -> bytes:
@@ -125,6 +164,8 @@ def main():
         sub = subset.Subsetter(options=opts)
         sub.populate(text=text)
         sub.subset(font)
+        if out_name in RENAMED_NAMES:
+            apply_internal_names(font, *RENAMED_NAMES[out_name])
         dst = OUT_DIR / out_name
         font.save(dst)
         font.close()

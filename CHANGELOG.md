@@ -14,6 +14,8 @@
 
 ### 变更
 
+- 网页端 9 个 WOFF2 字体子集改为随仓库分发（`web/public/fonts/`，SIL OFL 1.1，内部字体名已去除保留名并附 `OFL.txt` 与归属说明），干净仓库无需本地生成或回退系统字体。
+- 新增通用 Spine 资源提取接口：`GET /resources/spine/manifest` 汇总 PCK 中 170 套骨架及其图集、贴图页映射，`GET /resources/spine/bundle?key=<key>` 返回 atlas 文本、base64 Spine 二进制骨架与贴图页 key；贴图仍由 `/resources/asset` 按需解码，不局限于选角背景。
 - 合并为单仓库（monorepo）：原独立仓库 `sts2-web` 源码迁入 `web/`，与 `mod/` 同仓库维护，许可证保持 MIT；版本继续同步发布。
 - `renderSelection` 选牌界面改用通用的 `flow-cards` 卡牌列表样式，文字模式下卡牌等高、宽度随内容自适应，每行展示更多卡牌。
 - 统一卡牌描述为单行：`/state` 中卡牌的 `rules_text` / `resolved_rules_text` 将换行折叠为空格，与 `/data/cards` 保持一致。

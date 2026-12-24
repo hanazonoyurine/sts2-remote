@@ -295,6 +295,19 @@ internal sealed class ApiServer
                     await WriteBytesAsync(response, 200, "image/webp", bytes).ConfigureAwait(false);
                     return;
                 }
+                case "/resources/spine/manifest":
+                {
+                    var manifest = await ResourceService.Instance.GetSpineManifestAsync().ConfigureAwait(false);
+                    await WriteOkAsync(response, manifest).ConfigureAwait(false);
+                    return;
+                }
+                case "/resources/spine/bundle":
+                {
+                    var key = request.QueryString["key"] ?? string.Empty;
+                    var bundle = await ResourceService.Instance.GetSpineBundleAsync(key, cancellationToken).ConfigureAwait(false);
+                    await WriteOkAsync(response, bundle).ConfigureAwait(false);
+                    return;
+                }
                 case "/actions":
                 {
                     var payload = await GameThread.RunAsync(

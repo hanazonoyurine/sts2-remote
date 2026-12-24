@@ -62,7 +62,7 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 
 - **经典界面**：`public/index.html` + `app.js`，按 Mod 的 `available_actions` 渲染主菜单、选角、地图、战斗、药水、商店、事件、休息、宝箱、奖励、选牌、时间线等。
 - **伪装界面**：`public/agent.html` + `agent.js`，纯文本控制台外观、保留高亮；设置里的「伪装界面」入口可切换，伪装界面左下角可切回经典界面或隐藏游戏窗口。
-- **文字 / 图标 / 原画**：默认文字模式；图标与原画卡框优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载（图标 1008 个、卡框 71 个），干净源码仓库即可显示；Mod 不可用时才回退本地 `public/assets/` 静态素材。字体与 Spine 角色背景暂未迁移，缺失时分别回退系统字体与忽略背景。
+- **文字 / 图标 / 原画**：默认文字模式；图标与原画卡框优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载（图标 1008 个、卡框 71 个），干净源码仓库即可显示；Mod 不可用时才回退本地 `public/assets/` 静态素材。界面字体已随仓库放在 `public/fonts/`（OFL 1.1 子集，无需本地生成）；Spine 角色背景暂未切到 Mod 接口（`/resources/spine/manifest` 与 `/resources/spine/bundle` 已可用），缺失时忽略背景。
 - 设置面板按钮不加提示框；出牌交互与快捷键 `Esc` / `E` 与游戏一致。
 
 ### 本地游戏素材（可选，不提交）

@@ -10,7 +10,7 @@ using Sts2Remote.Core;
 
 namespace Sts2Remote.Game;
 
-internal sealed class ResourceService
+internal sealed partial class ResourceService
 {
     public const string LogTag = "[STS2Remote]";
     public static ResourceService Instance { get; } = new();
@@ -237,38 +237,9 @@ internal sealed class ResourceService
 
     private static ManifestDocument BuildManifest(string pckPath, FileInfo pckInfo, string version)
     {
+        var (fileBase, entries) = ReadPckDirectory(pckPath);
         using var stream = new FileStream(pckPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-
-        var header = reader.ReadBytes(40);
-        if (header.Length < 40 || header[0] != 'G' || header[1] != 'D' || header[2] != 'P' || header[3] != 'C')
-        {
-            throw new ApiException(500, "resource_manifest_failed", "SlayTheSpire2.pck is not a Godot pack file.");
-        }
-
-        var fileBase = BitConverter.ToUInt64(header, 24);
-        var dirOffset = BitConverter.ToUInt64(header, 32);
-        stream.Seek((long)dirOffset, SeekOrigin.Begin);
-        var count = reader.ReadUInt32();
-        var entries = new Dictionary<string, PckEntry>((int)Math.Min(count, 200000), StringComparer.Ordinal);
-
-        for (var i = 0; i < count; i++)
-        {
-            var pathLen = reader.ReadUInt32();
-            var pathBytes = reader.ReadBytes((int)pathLen);
-            var path = Encoding.UTF8.GetString(pathBytes).TrimEnd('\0');
-            var pad = (4 - (int)(pathLen % 4)) % 4;
-            if (pad > 0)
-            {
-                reader.ReadBytes(pad);
-            }
-
-            var offset = reader.ReadUInt64();
-            var size = reader.ReadUInt64();
-            reader.ReadBytes(16); // md5
-            var flags = reader.ReadUInt32();
-            entries[path] = new PckEntry(path, offset, size, flags);
-        }
 
         var manifest = new ManifestDocument
         {
@@ -399,6 +370,44 @@ internal sealed class ResourceService
 
         manifest.Entries = ordered;
         return manifest;
+    }
+
+    private static (ulong FileBase, Dictionary<string, PckEntry> Entries) ReadPckDirectory(string pckPath)
+    {
+        using var stream = new FileStream(pckPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+
+        var header = reader.ReadBytes(40);
+        if (header.Length < 40 || header[0] != 'G' || header[1] != 'D' || header[2] != 'P' || header[3] != 'C')
+        {
+            throw new ApiException(500, "resource_manifest_failed", "SlayTheSpire2.pck is not a Godot pack file.");
+        }
+
+        var fileBase = BitConverter.ToUInt64(header, 24);
+        var dirOffset = BitConverter.ToUInt64(header, 32);
+        stream.Seek((long)dirOffset, SeekOrigin.Begin);
+        var count = reader.ReadUInt32();
+        var entries = new Dictionary<string, PckEntry>((int)Math.Min(count, 200000), StringComparer.Ordinal);
+
+        for (var i = 0; i < count; i++)
+        {
+            var pathLen = reader.ReadUInt32();
+            var pathBytes = reader.ReadBytes((int)pathLen);
+            var path = Encoding.UTF8.GetString(pathBytes).TrimEnd('\0');
+            var pad = (4 - (int)(pathLen % 4)) % 4;
+            if (pad > 0)
+            {
+                reader.ReadBytes(pad);
+            }
+
+            var offset = reader.ReadUInt64();
+            var size = reader.ReadUInt64();
+            reader.ReadBytes(16); // md5
+            var flags = reader.ReadUInt32();
+            entries[path] = new PckEntry(path, offset, size, flags);
+        }
+
+        return (fileBase, entries);
     }
 
     private static void ComputeDerivedSize(RecipeTransform recipe, uint sourceWidth, uint sourceHeight, out uint width, out uint height)
