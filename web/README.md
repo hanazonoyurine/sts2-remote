@@ -44,6 +44,16 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 
 安装前会检测 `SlayTheSpire2.exe` 是否运行；旧版本备份到本目录的 `data/backups/mod-<时间>/`。
 
+## 启动游戏与作业对象隔离
+
+网页端「启动游戏」在 Windows 下走 `scripts/launch-game.ps1`：
+
+1. 若 `SlayTheSpire2.exe` 已在运行，直接返回 `already_running`，不会动 Steam；
+2. 若现有 `steam.exe` 位于 Windows Job Object 中（例如之前由豆包/GSS 的 Kill-on-close 作业启动），先调用 `steam.exe -shutdown` 优雅退出空闲 Steam，再继续下一步；
+3. 通过 WMI `Win32_Process.Create` 由系统服务代启 `steam.exe`（Steam 未运行时带 `-silent -applaunch <appid>`），使 Steam 与游戏都不继承调用方的 Job，关闭或重启豆包/终端/网关不会连带结束游戏。
+
+找不到 `scripts/launch-game.ps1` 时回退旧的直接 `execFile(steam.exe -applaunch)`；找不到 Steam 或使用非默认 `STS2_GAME_URL` 时回退 URL 协议启动。
+
 ## 配置与环境变量
 
 | 变量 | 默认 | 说明 |
@@ -52,7 +62,7 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 | `HOST` | `127.0.0.1` | 监听地址；对外监听必须配置令牌 |
 | `TOKEN` | 读取 `token.txt` | 访问令牌；对外监听且无令牌时拒绝启动 |
 | `NO_OPEN` | 空 | 设为 `1` 不自动打开浏览器 |
-| `STS2_GAME_URL` | `steam://rungameid/2868840` | 启动游戏的 Steam URL；默认会解析 appid 后改为静默调用 `steam.exe -applaunch`，仅非 Steam URL 或找不到 Steam 时退回 URL 协议启动 |
+| `STS2_GAME_URL` | `steam://rungameid/2868840` | 启动游戏的 Steam URL；默认会解析 appid 后调用 `scripts/launch-game.ps1`（经 WMI 静默启动 `steam.exe -applaunch`），仅非 Steam URL 或找不到 Steam 时退回 URL 协议启动 |
 | `STS2_STEAM_EXE` | 读取注册表 `HKCU\Software\Valve\Steam\SteamExe` / 默认安装路径 | 手动指定 `steam.exe` 路径（静默启动时使用） |
 | `STS2_MOD_REPO` / `STS2_MOD_ZIP_URL` / `STS2_MOD_ZIP_PATH` | 空 | Mod 一键安装来源 |
 | `STS2_GAME_DIR` / `STS2_MODS_DIR` | 自动检测 | 游戏 / Mods 目录 |
@@ -87,6 +97,7 @@ public/locales/      旧的本地化静态备份
 server.mjs                 静态托管 + /api 反代 + /api/mod/install
 public/                    经典界面与伪装界面源码
 scripts/install-mod.ps1    下载/校验/安装 Mod
+scripts/launch-game.ps1    通过 WMI 静默启动 Steam（隔离 Job Object，自动重启位于 Job 中的空闲 Steam）
 config.example.json        网页端配置模板
 tools/                     本机素材生成与数据辅助脚本
 启动.cmd / 后台启动.ps1 / 停止.ps1 / 外网启动.ps1

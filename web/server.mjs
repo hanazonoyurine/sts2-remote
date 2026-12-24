@@ -326,7 +326,49 @@ async function handleGameControl(req, res, url) {
     const appId = steamAppIdFromUrl(GAME_LAUNCH_URL);
     const steamExe = appId ? findSteamExe() : '';
     if (steamExe) {
-      // Steam 已在后台运行时直接 -applaunch，不会弹出 Steam 窗口；Steam 未启动时加 -silent 尽量只驻留托盘
+      // 优先走 launch-game.ps1：通过 WMI 在系统服务侧启动 Steam，避免游戏继承豆包/网关的 Job Object；
+      // 若现有 Steam 处在 Job 中（例如曾由豆包内的 GSS 启动），脚本会先优雅退出空闲 Steam 再重新拉起。
+      const launcher = path.join(__dirname, 'scripts', 'launch-game.ps1');
+      if (fs.existsSync(launcher)) {
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', launcher, '-SteamExe', steamExe, '-AppId', appId, '-Json'],
+          { cwd: __dirname, timeout: 60 * 1000, maxBuffer: 1024 * 1024, windowsHide: true },
+          (err, stdout, stderr) => {
+            let parsed = null;
+            const lines = String(stdout || '').trim().split(/\r?\n/).filter(Boolean);
+            for (let i = lines.length - 1; i >= 0; i--) {
+              try {
+                const j = JSON.parse(lines[i]);
+                if (j && typeof j === 'object') { parsed = j; break; }
+              } catch { /* 继续向前找 JSON 行 */ }
+            }
+            if (parsed && parsed.ok) {
+              if (parsed.status === 'already_running') {
+                sendJson(res, 200, { ok: true, data: { status: 'already_running', running: true, api_ready: false, pid: parsed.pid } });
+              } else {
+                sendJson(res, 200, {
+                  ok: true,
+                  data: {
+                    status: parsed.status || 'launched',
+                    steam_was_in_job: parsed.steam_was_in_job === true,
+                    steam_restarted: parsed.steam_restarted === true,
+                  },
+                });
+              }
+              return;
+            }
+            const detail = (parsed && parsed.error)
+              || String(stderr || '').trim()
+              || String(stdout || '').trim()
+              || (err && err.message)
+              || '启动游戏失败';
+            sendJson(res, 500, { ok: false, error: { message: detail } });
+          }
+        );
+        return;
+      }
+      // 旧版兜底：没有 launch-game.ps1 时仍直接调用 steam.exe -applaunch
       const args = isSteamRunning() ? ['-applaunch', appId] : ['-silent', '-applaunch', appId];
       execFile(steamExe, args, { windowsHide: true }, (err) => {
         if (err) {

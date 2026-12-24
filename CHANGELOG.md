@@ -21,7 +21,7 @@
 
 ### 变更
 
-- 网页端启动游戏改为静默调用 `steam.exe -applaunch 2868840`（Steam 未运行时加 `-silent`），不再走 `steam://rungameid/...` URL 协议，避免启动时弹出 Steam 主窗口或「启动中...」提示；找不到 Steam 或自定义了非 `rungameid` 的 `STS2_GAME_URL` 时仍回退原 URL 协议，并支持 `STS2_STEAM_EXE` 指定路径。
+- 网页端启动游戏改走 `web/scripts/launch-game.ps1`：优先用 WMI `Win32_Process.Create` 由系统服务代启 `steam.exe -applaunch 2868840`（Steam 未运行时加 `-silent`），避免启动时弹出 Steam 主窗口或「启动中...」提示，同时让 Steam 与游戏不继承豆包等宿主的 Kill-on-close Windows Job Object；若检测到现有 Steam 位于 Job 中且游戏没在运行，会先优雅退出空闲 Steam 再重新拉起，游戏已在运行时直接返回 `already_running`。找不到脚本时回退旧的 `execFile` 直启，找不到 Steam 或自定义了非 `rungameid` 的 `STS2_GAME_URL` 时仍回退原 URL 协议，并支持 `STS2_STEAM_EXE` 指定路径。
 
 - 网页端对局内顶栏改用游戏顶栏底图（经 `/resources/asset` 按需加载）：按游戏逻辑 2560×100×1.01 换算为固定 1292.8×50.5 CSS px、水平居中裁切，石边与投影探出 40px 内容区；快速模式缩放顶栏时背景同步缩放，接口不可用时回退原面板底色。
 - 网页端设置弹窗改用游戏风格：弹窗外框使用通用垂直弹窗 `popup_vertical`（按游戏设置弹窗 HSV 着色近似），选项使用暂停菜单按钮 `reward_item_button`（常态压暗、悬停提亮并变金色），遮罩改为与游戏共享遮罩一致的 85% 黑。
