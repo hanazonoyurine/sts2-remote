@@ -19,15 +19,31 @@ let lastScreen = '';
 let lastStateError = '';
 let lastHtml = null;         // 上一次渲染的 HTML，内容没变就不动 DOM（否则每 350ms 重建会把 :hover 冲掉）
 let bootStatePending = true; // 首次状态请求还没结束：先不渲染「读取中」面板，避免刷新时选项区闪别的文字
+let pauseUnderlayState = null; // 暂停菜单打开前的最后一个正常界面状态，暂停时继续垫在遮罩下面
+let pausePage = null;          // 暂停菜单子页：null（主菜单）| 'compendium'（百科大全）
+let compendiumTab = 'cards';   // 百科大全当前分类：cards | relics | potions
+let compendiumQuery = '';
+let compendiumCache = Object.create(null);
+let compendiumLoading = Object.create(null);
+let compendiumErrors = Object.create(null);
+let lastPauseHtml = '';
 function actionNamesOf(st) {
   const list = (st && st.actions) || [];
   return list.map((a) => (typeof a === 'string' ? a : (a && a.name) || '')).filter(Boolean);
 }
 function hasAction(st, name) { return actionNamesOf(st).includes(name); }
+function pauseMenuPayload() {
+  return (state && state.pause_menu && state.pause_menu.open) ? state.pause_menu : null;
+}
+function pauseMenuActive() {
+  return !!pauseMenuPayload() && !!state && (state.screen === 'PAUSE_MENU' || state.screen === 'MODAL');
+}
 /* 顶栏/底栏只在「对局内」显示：以 Mod 的 session.phase 为准（menu / character_select / multiplayer_lobby / run）。
-   不直接用 state.run：主菜单上 run 可能带上一局摘要，选角界面上也没有 run。 */
+   不直接用 state.run：主菜单上 run 可能带上一局摘要，选角界面上也没有 run。
+   暂停菜单打开时也隐藏顶栏/底栏（游戏里暂停遮罩会盖住它们）。 */
 function inRunUi() {
   if (!state) return false;
+  if (pauseMenuActive()) return false;
   const phase = state.session && state.session.phase;
   if (phase) return phase === 'run';
   return !!state.run;
@@ -77,6 +93,7 @@ const topInnerEl = document.getElementById('topInner');
 const blitzMapEl = document.getElementById('blitzMap');
 const relicbarEl = document.getElementById('relicbar');
 const bottombarEl = document.getElementById('bottombar');
+const pauseMenuEl = document.getElementById('pauseMenu');
 const logEl = document.getElementById('log');
 
 /* ---------------- 本地化 ---------------- */
@@ -2564,6 +2581,154 @@ function renderSettingsMenu() {
   el.hidden = false;
 }
 
+function compendiumMeta(kind, it) {
+  const parts = [];
+  if (kind === 'cards') {
+    if (it.type) parts.push(cardTypeText(it.type));
+    if (it.is_x_cost) parts.push('费用 X');
+    else if (it.cost != null && it.cost !== '') parts.push('费用 ' + it.cost);
+    if (it.rarity) parts.push(String(it.rarity));
+  } else {
+    if (it.rarity) parts.push(String(it.rarity));
+    if (it.pool) parts.push(String(it.pool));
+  }
+  return parts.join(' · ');
+}
+
+function ensureCompendiumData() {
+  const kind = compendiumTab;
+  if (compendiumCache[kind] || compendiumLoading[kind]) return;
+  compendiumLoading[kind] = true;
+  delete compendiumErrors[kind];
+  fetchDataCollection('data/' + kind)
+    .then((list) => { compendiumCache[kind] = Array.isArray(list) ? list : []; })
+    .catch((e) => { compendiumErrors[kind] = e.message || String(e); })
+    .finally(() => {
+      compendiumLoading[kind] = false;
+      if (pausePage === 'compendium' && compendiumTab === kind) renderPauseMenu();
+    });
+}
+
+function applyCompendiumFilter() {
+  if (!pauseMenuEl) return;
+  const input = pauseMenuEl.querySelector('[data-comp-search]');
+  const q = (input ? input.value : compendiumQuery).trim().toLowerCase();
+  let shown = 0;
+  const items = pauseMenuEl.querySelectorAll('[data-comp-item]');
+  items.forEach((it) => {
+    const hit = !q || (it.getAttribute('data-search') || '').includes(q);
+    it.hidden = !hit;
+    if (hit) shown++;
+  });
+  const count = pauseMenuEl.querySelector('[data-comp-count]');
+  if (count) count.textContent = q ? `匹配 ${shown} 项` : `共 ${shown} 项`;
+  const empty = pauseMenuEl.querySelector('[data-comp-empty]');
+  if (empty) {
+    empty.hidden = shown > 0;
+    empty.textContent = q ? '没有匹配的条目' : (items.length ? '' : '暂无条目');
+  }
+}
+
+function pauseBackHtml() {
+  return `<button class="pause-back" type="button" data-pause-action="back" aria-label="返回" title="返回"><span class="pause-back-arrow" aria-hidden="true"></span></button>`;
+}
+
+function renderPauseMenu() {
+  const el = pauseMenuEl;
+  if (!el) return;
+  const menu = pauseMenuPayload();
+  const show = !!menu && !!state && (state.screen === 'PAUSE_MENU' || state.screen === 'MODAL');
+  if (!show) {
+    if (!el.hidden) el.hidden = true;
+    if (el.innerHTML) el.innerHTML = '';
+    lastPauseHtml = '';
+    pausePage = null;
+    compendiumQuery = '';
+    return;
+  }
+  let html = '';
+  if (state.screen === 'MODAL') {
+    pausePage = null;
+    const m = state.modal || {};
+    const fixLabel = (label, fallback) => {
+      const s = String(label == null ? '' : label).trim();
+      return (!s || s === 'YesButton' || s === 'NoButton') ? fallback : s;
+    };
+    const title = m.title || '你确定吗？';
+    const body = m.body || '';
+    const dis = busy ? 'disabled' : '';
+    const confirmBtn = m.can_confirm
+      ? `<button class="pause-btn danger" type="button" data-pause-action="confirm_modal" ${dis}>${esc(fixLabel(m.confirm_label, '确认'))}</button>`
+      : '';
+    const dismissBtn = m.can_dismiss
+      ? `<button class="pause-btn" type="button" data-pause-action="dismiss_modal" ${dis}>${esc(fixLabel(m.dismiss_label, '取消'))}</button>`
+      : '';
+    html = `<div class="pause-confirm">
+      <div class="pause-confirm-panel" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="pause-confirm-title">${esc(title)}</div>
+        <div class="pause-confirm-body">${esc(body)}</div>
+        <div class="pause-confirm-actions">${confirmBtn}${dismissBtn}</div>
+      </div>
+    </div>`;
+  } else if (pausePage === 'compendium') {
+    const tabs = [['cards', '卡牌'], ['relics', '遗物'], ['potions', '药水']].map(([id, label]) =>
+      `<button class="pause-btn comp-tab ${compendiumTab === id ? 'on' : ''}" type="button" role="tab" aria-selected="${compendiumTab === id}" data-comp-tab="${id}">${label}</button>`
+    ).join('');
+    const list = compendiumCache[compendiumTab];
+    const loading = !!compendiumLoading[compendiumTab];
+    const err = compendiumErrors[compendiumTab] || '';
+    let listHtml = '';
+    let countText = '';
+    if (list) {
+      countText = `共 ${list.length} 项`;
+      const rows = list.map((it) => {
+        const name = textOnly(it.name || it.id || '');
+        const desc = textOnly(it.description || it.description_raw || '');
+        const meta = compendiumMeta(compendiumTab, it);
+        const search = `${name} ${desc} ${meta} ${it.id || ''}`.toLowerCase();
+        return `<div class="comp-item" data-comp-item="1" data-search="${esc(search)}">
+          <div class="comp-item-name">${esc(name)}${meta ? `<span class="comp-item-meta">${esc(meta)}</span>` : ''}</div>
+          ${desc ? `<div class="comp-item-desc">${esc(desc)}</div>` : ''}
+        </div>`;
+      }).join('');
+      listHtml = `${rows}<div class="comp-empty" data-comp-empty="1" ${list.length ? 'hidden' : ''}>${list.length ? '没有匹配的条目' : '暂无条目'}</div>`;
+    } else if (err) {
+      listHtml = `<div class="comp-empty">加载失败：${esc(err)}<button class="comp-retry" type="button" data-comp-retry="1">重试</button></div>`;
+    } else if (loading) {
+      countText = '加载中…';
+      listHtml = `<div class="comp-empty">加载中…</div>`;
+    } else {
+      listHtml = `<div class="comp-empty">加载中…</div>`;
+    }
+    html = `<div class="pause-panel compendium-panel" role="dialog" aria-modal="true" aria-label="百科大全">
+      <div class="comp-head"><div class="comp-title">百科大全</div><div class="comp-count" data-comp-count="1">${countText}</div></div>
+      <div class="comp-tabs" role="tablist">${tabs}</div>
+      <input class="comp-search" data-comp-search="1" type="search" placeholder="搜索名称或描述" value="${esc(compendiumQuery)}" autocomplete="off" />
+      <div class="comp-list">${listHtml}</div>
+    </div>${menu.can_back !== false ? pauseBackHtml() : ''}`;
+  } else {
+    const buttons = Array.isArray(menu.buttons) ? menu.buttons : [];
+    const btnsHtml = buttons.map((b) => {
+      const id = String((b && b.id) || '');
+      if (!id) return '';
+      const local = id === 'settings' || id === 'compendium';
+      const disabled = b.enabled === false || (!local && (busy || quickLoadBusy || gameBusy));
+      const danger = !!(b.danger || id === 'give_up');
+      return `<button class="pause-btn${danger ? ' danger' : ''}" type="button" data-pause-action="${esc(id)}" ${disabled ? 'disabled' : ''}>${esc(b.label || id)}</button>`;
+    }).join('');
+    html = `<div class="pause-panel" role="dialog" aria-modal="true" aria-label="${esc(menu.title || '已暂停')}">
+      <div class="pause-title">${esc(menu.title || '已暂停')}</div>
+      <div class="pause-buttons">${btnsHtml}</div>
+    </div>${menu.can_back !== false ? pauseBackHtml() : ''}`;
+  }
+  if (html !== lastPauseHtml) {
+    lastPauseHtml = html;
+    morphInnerHtml(el, html);
+  }
+  el.hidden = false;
+  if (state.screen !== 'MODAL' && pausePage === 'compendium' && compendiumCache[compendiumTab]) applyCompendiumFilter();
+}
+
 function renderGameBar() {
   const el = document.getElementById('gamebar');
   const bottom = document.getElementById('bottombar');
@@ -3575,6 +3740,7 @@ function render() {
   renderHud();
   renderProfileModal();
   renderGameBar();
+  renderPauseMenu();
   renderBlitzMap();
   renderRelicBar();
   renderSheet();      // 弹层开着时跟着数据刷新（牌组/地图都会动）
@@ -3600,6 +3766,9 @@ function render() {
     if (lastScreen === 'SHOP' && state.screen !== 'SHOP') shopShowUpgraded = false;
     lastScreen = state.screen;
   }
+  // 暂停菜单打开期间，底层继续显示打开前的最后一个正常界面（游戏里暂停遮罩下面就是暂停的游戏画面）。
+  const pauseActive = pauseMenuActive();
+  if (!pauseActive && state.screen !== 'PAUSE_MENU') pauseUnderlayState = state;
   // 选中的牌在卡牌区刷新/手牌重排/牌面数据变化后立即失效，避免高亮落到新牌上
   if (pendingCard) {
     const hand = (state.combat && state.combat.hand) || [];
@@ -3613,16 +3782,18 @@ function render() {
       pendingCard = cur;
     }
   }
+  if (pauseActive && !pauseUnderlayState) return; // 刷新时暂停中且无底层状态：保留 sessionStorage 里的上一屏
+  const uiState = (pauseActive && pauseUnderlayState) ? pauseUnderlayState : state;
   syncCharSelectBg(); // 原画模式下选角界面挂上角色 Spine 背景（其它模式/界面自动隐藏）
   // 选角界面：宽屏时 style.css 的 @media 会切到游戏原版全屏舞台布局，离开选角立刻移除
-  document.body.classList.toggle('charsel-screen', state.screen === 'CHARACTER_SELECT');
-  const fn = RENDERERS[state.screen] || renderFallback;
-  const html = fn(state);
+  document.body.classList.toggle('charsel-screen', uiState.screen === 'CHARACTER_SELECT');
+  const fn = RENDERERS[uiState.screen] || renderFallback;
+  const html = fn(uiState);
   if (html === lastHtml) {
     return;   // DOM 没变化就别重写，保住悬停/选中态和过渡动画
   }
   // 角色选择页切换角色/进阶时只局部更新动态内容，避免整页重建导致头像/按钮图片闪一下
-  if (state.screen === 'CHARACTER_SELECT' && patchCharSelect(html)) {
+  if (uiState.screen === 'CHARACTER_SELECT' && patchCharSelect(html)) {
     lastHtml = html;
     try { sessionStorage.setItem(APP_CACHE_KEY, html); } catch (e) { /* 忽略 */ }
     return;
@@ -8125,6 +8296,19 @@ document.addEventListener('keydown', (e) => {
     if (potionOpen) { closePotion(); return; }
     if (relicOpen) { closeRelicModal(); return; }
     if (settingsOpen) { settingsOpen = false; renderGameBar(); return; }
+    if (state && pauseMenuActive()) {
+      if (state.screen === 'MODAL') {
+        if (state.modal && state.modal.can_dismiss && !busy) act({ action: 'dismiss_modal' });
+        return;
+      }
+      if (pausePage === 'compendium') {
+        pausePage = null; compendiumQuery = ''; lastPauseHtml = '';
+        renderPauseMenu();
+        return;
+      }
+      if (has('close_pause_menu') && !busy) act({ action: 'close_pause_menu' });
+      return;
+    }
     const logModal = document.getElementById('logModal');
     if (logModal && !logModal.hidden) { toggleLog(false); return; }
     if (sheetOpen) { closeSheet(); return; }
@@ -8144,6 +8328,12 @@ document.addEventListener('keydown', (e) => {
 // 进程控制条：地图 / 牌组 / 设置（日志、图标开关、启动关闭游戏都收进设置菜单）
 function onGameBarClick(e) {
   if (e.target.closest('[data-settings]')) {
+    // 对局内齿轮还原游戏行为：打开暂停菜单；旧 Mod 没有该动作时才退回本地设置弹窗
+    if (state && has('open_pause_menu')) {
+      settingsOpen = false;
+      if (!busy) act({ action: 'open_pause_menu' });
+      return;
+    }
     settingsOpen = !settingsOpen;
     renderGameBar();
     return;
@@ -8187,12 +8377,86 @@ document.getElementById('gamebar').addEventListener('click', onGameBarClick);
 document.getElementById('settingsMenu').addEventListener('click', onGameBarClick);
 bottombarEl.addEventListener('click', onGameBarClick);
 
+/* 暂停菜单交互：按钮 / 左下返回 / 放弃确认弹窗 / 百科大全子页 */
+function onPauseMenuClick(e) {
+  if (!pauseMenuActive()) return;
+  if (e.target.closest('[data-pause-action="back"]')) {
+    if (state.screen === 'MODAL') return;
+    if (pausePage === 'compendium') {
+      pausePage = null; compendiumQuery = ''; lastPauseHtml = '';
+      renderPauseMenu();
+      return;
+    }
+    if (!busy && has('close_pause_menu')) act({ action: 'close_pause_menu' });
+    return;
+  }
+  const tabBtn = e.target.closest('[data-comp-tab]');
+  if (tabBtn) {
+    const tab = tabBtn.getAttribute('data-comp-tab');
+    if (tab && tab !== compendiumTab) {
+      compendiumTab = tab; compendiumQuery = '';
+      ensureCompendiumData();
+      lastPauseHtml = '';
+      renderPauseMenu();
+    }
+    return;
+  }
+  if (e.target.closest('[data-comp-retry]')) {
+    delete compendiumErrors[compendiumTab];
+    compendiumLoading[compendiumTab] = false;
+    ensureCompendiumData();
+    lastPauseHtml = '';
+    renderPauseMenu();
+    return;
+  }
+  const btn = e.target.closest('[data-pause-action]');
+  if (!btn || btn.disabled || btn.hasAttribute('disabled')) return;
+  const action = btn.getAttribute('data-pause-action');
+  switch (action) {
+    case 'resume':
+      if (!busy && has('close_pause_menu')) act({ action: 'close_pause_menu' });
+      break;
+    case 'settings':
+      settingsOpen = true;
+      renderGameBar();
+      break;
+    case 'compendium':
+      pausePage = 'compendium'; compendiumTab = 'cards'; compendiumQuery = '';
+      ensureCompendiumData();
+      lastPauseHtml = '';
+      renderPauseMenu();
+      break;
+    case 'give_up':
+      if (!busy) act({ action: 'abandon_run' });
+      break;
+    case 'save_and_quit':
+      if (!busy) act({ action: 'save_and_quit' });
+      break;
+    case 'quick_sl':
+      if (!busy && !quickLoadBusy) quickLoad();
+      break;
+    case 'confirm_modal':
+      if (!busy) act({ action: 'confirm_modal' });
+      break;
+    case 'dismiss_modal':
+      if (!busy) act({ action: 'dismiss_modal' });
+      break;
+  }
+}
+pauseMenuEl.addEventListener('click', onPauseMenuClick);
+pauseMenuEl.addEventListener('input', (e) => {
+  if (e.target && e.target.matches && e.target.matches('[data-comp-search]')) {
+    compendiumQuery = e.target.value || '';
+    applyCompendiumFilter();
+  }
+});
+
 // 点设置菜单以外的地方收起菜单
 document.addEventListener('click', (e) => {
   if (!settingsOpen) return;
   // 注意：点设置后 gamebar 会整体重绘，target 已经脱离 #gamebar，
   // 但仍留在旧的 .settings-wrap 里，所以按 wrap 判断。
-  if (e.target.closest('#gamebar') || e.target.closest('#bottombar') || e.target.closest('.settings-wrap') || e.target.closest('.settings-menu') || e.target.closest('[data-open-settings]')) return;
+  if (e.target.closest('#gamebar') || e.target.closest('#bottombar') || e.target.closest('.settings-wrap') || e.target.closest('.settings-menu') || e.target.closest('#pauseMenu') || e.target.closest('[data-open-settings]')) return;
   settingsOpen = false;
   renderGameBar();
 });

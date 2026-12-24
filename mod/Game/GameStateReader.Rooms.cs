@@ -725,7 +725,9 @@ internal static partial class GameStateReader
             return null;
         }
 
-        return TryRead<string?>(() => button.GetNodeOrNull<Label>("Label")?.Text, null) ?? button.Name.ToString();
+        return TryRead<string?>(() => button.GetNodeOrNull<Label>("Label")?.Text, null)
+               ?? TryRead<string?>(() => FindDescendants<Label>(button).FirstOrDefault(label => GodotObject.IsInstanceValid(label) && !string.IsNullOrWhiteSpace(label.Text))?.Text, null)
+               ?? button.Name.ToString();
     }
 
     private static Dictionary<string, object?>? BuildModalPayload()
@@ -738,6 +740,23 @@ internal static partial class GameStateReader
 
         var confirmButton = GetModalConfirmButton();
         var cancelButton = GetModalCancelButton();
+        string? title = null;
+        string? body = null;
+        if (modal is Node modalNode)
+        {
+            var popup = modalNode.GetNodeOrNull<Node>("VerticalPopup") ?? modalNode;
+            title = TryRead<string?>(() => popup.GetNodeOrNull<Label>("Header")?.Text, null);
+            body = TryRead<string?>(() =>
+            {
+                var description = popup.GetNodeOrNull<RichTextLabel>("Description");
+                if (description == null)
+                {
+                    return null;
+                }
+                var parsed = description.GetParsedText();
+                return string.IsNullOrWhiteSpace(parsed) ? description.Text : parsed;
+            }, null);
+        }
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["type_name"] = modal.GetType().Name,
@@ -745,7 +764,9 @@ internal static partial class GameStateReader
             ["can_confirm"] = confirmButton != null,
             ["can_dismiss"] = cancelButton != null,
             ["confirm_label"] = GetButtonLabel(confirmButton),
-            ["dismiss_label"] = GetButtonLabel(cancelButton)
+            ["dismiss_label"] = GetButtonLabel(cancelButton),
+            ["title"] = title,
+            ["body"] = body != null ? body.Replace("\r\n", " ").Replace('\n', ' ') : null
         };
     }
 

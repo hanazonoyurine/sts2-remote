@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#14161a" />
   <title>STS2</title>
-  <link rel="stylesheet" href="./style.css?v=20261224-settingsbg" />
+  <link rel="stylesheet" href="./style.css?v=20261224-pausemenu" />
 </head>
 <body>
   <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
@@ -31,6 +31,9 @@
   <main id="app"></main>
 
   <footer class="gamebar bottombar" id="bottombar" hidden></footer>
+
+  <!-- 暂停菜单：对局内点顶栏齿轮打开，还原游戏暂停菜单的遮罩、按钮和返回箭头 -->
+  <div class="pause-menu" id="pauseMenu" hidden></div>
 
   <!-- 设置弹窗：独立于顶栏，主菜单也能弹出（顶栏只在对局内显示） -->
   <div class="settings-menu" id="settingsMenu" hidden></div>
@@ -58,6 +61,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261224-topbarbg"></script>
+  <script src="./app.js?v=20261224-pausemenu"></script>
 </body>
 </html>

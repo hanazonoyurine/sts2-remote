@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 新增
+
+- Mod 新增暂停菜单动作 `open_pause_menu`、`close_pause_menu`，`/state` 新增 `pause_menu` 字段（`open`、`title`、`page`、`page_type`、`is_root`、各按钮 `can_*` 可用性与 `buttons` 列表）；暂停菜单打开时 `screen=PAUSE_MENU`，确认弹窗叠加时 `screen=MODAL` 且 `pause_menu.open=true`，并支持在暂停菜单内执行 `abandon_run`、`save_and_quit`、`quick_sl`。
+- 网页端还原游戏暂停菜单：对局内顶栏齿轮改为调用 `open_pause_menu`，显示 85% 黑遮罩、金色「已暂停」标题、`reward_item_button` 按钮（继续/设置/百科大全/放弃/保存并退出/快速 SL，放弃按钮偏红）与左下角返回箭头；暂停期间底层保留暂停前的游戏界面，顶栏/底栏隐藏。
+- 暂停菜单「设置」叠开现有游戏风格设置弹窗；「放弃」显示游戏 `popup_vertical` 风格的确认弹窗（读取 `modal` 的标题、正文与按钮文本）；「百科大全」基于 `/data/cards`、`/data/relics`、`/data/potions` 提供网页版分类图鉴与实时搜索。
+- 修复确认弹窗按钮标签显示为节点名（`YesButton`/`NoButton`）的问题：`BuildModalPayload` 增加 `title`、`body`，按钮标签回退读取子 `Label` 文本。
+
 ### 修复
 
 - 图标与原画卡框改为由 Mod 的 `/resources/manifest` + `/resources/asset` 按需从游戏 PCK 提取（内嵌 `resource-recipes.json`：1008 个 `icons/<name>`、71 个 `card-native/<name>`），`/data/assets` 新增 `resource_files` 映射，网页端图标/卡框/事件头像统一切到 API 加载；干净开源仓库 + 游戏 + Mod 即可显示全部图标与原画卡框，不再依赖本地静态游戏图片。

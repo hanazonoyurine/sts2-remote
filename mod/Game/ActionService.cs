@@ -97,6 +97,8 @@ internal static partial class ActionService
         return actionName switch
         {
             "open_shop_inventory" => ExecuteOpenShopInventoryAsync(),
+            "open_pause_menu" => ExecuteOpenPauseMenuAsync(),
+            "close_pause_menu" => ExecuteClosePauseMenuAsync(),
             "close_shop_inventory" => ExecuteCloseShopInventoryAsync(),
             "buy_card" => ExecuteBuyCardAsync(request),
             "buy_relic" => ExecuteBuyRelicAsync(request),

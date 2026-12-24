@@ -32,7 +32,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health` | 服务状态、Mod/游戏/API 版本、监听地址与 `capabilities`。`status=ready` 表示 API 可用。 |
-| GET | `/state` | 完整状态包，顶层含 `screen`、`session`、`in_combat`、`turn`、`actions`、`combat`、`run`、`map`、`shop`、`selection`、`relic_selection`、`character_select`、`timeline`、`singleplayer_menu`、`unlock`、`chest`、`event`、`crystal_sphere`、`rest`、`reward`、`bundles`、`capstone`、`modal`、`game_over`、`window` 等；多人字段当前为 `null`。 |
+| GET | `/state` | 完整状态包，顶层含 `screen`、`session`、`in_combat`、`turn`、`actions`、`combat`、`run`、`map`、`shop`、`selection`、`relic_selection`、`character_select`、`timeline`、`singleplayer_menu`、`unlock`、`chest`、`event`、`crystal_sphere`、`rest`、`reward`、`bundles`、`capstone`、`pause_menu`、`modal`、`game_over`、`window` 等；多人字段当前为 `null`。 |
 | GET | `/state?view=compact` | 紧凑状态视图，省略重型牌堆/预览字段，适合轮询。 |
 | GET | `/snapshot` | 同一调用返回 `{ state, actions }`；`state` 为紧凑视图，`actions` 为当前动作描述符数组（不另发 `/actions` 也可立即收到状态与可用动作）。 |
 | GET | `/actions` | 当前屏幕的动作清单：`{ screen, actions, descriptors, available }`；`actions` 与 `descriptors` 相同，`available` 为动作名数组。 |
@@ -72,6 +72,7 @@ Content-Type: application/json
 按屏幕/流程分组，实际可用性以 `/actions` 返回为准：
 
 - 全局/窗口：`hide_game_window`、`show_game_window`、`toggle_game_window`、`save_and_quit`、`quick_sl`
+- 暂停菜单：`open_pause_menu`、`close_pause_menu`、`abandon_run`、`save_and_quit`、`quick_sl`（在暂停菜单根页时可用）
 - 弹窗：`confirm_modal`、`dismiss_modal`
 - 主菜单：`continue_run`、`abandon_run`、`open_singleplayer_menu`、`choose_singleplayer_mode`、`open_character_select`、`close_main_menu_submenu`、`switch_profile`
 - 开局/角色选择：`select_character`、`embark`、`unready`、`increase_ascension`、`decrease_ascension`
@@ -88,7 +89,9 @@ Content-Type: application/json
 说明：
 
 - `quick_sl` 仅在单人进行中的对局可用：等待自动存档落盘后原地重载，不回到主菜单；与暂停菜单末尾的「快速 SL」按钮共用同一套流程。
-- `save_and_quit` 仅单人进行中的对局可用：停止音乐并返回主菜单。
+- `save_and_quit` 仅单人进行中的对局可用：停止音乐并返回主菜单；在暂停菜单打开时同样可用。
+- `open_pause_menu` 在单人进行中的对局内可用：打开游戏原版暂停菜单，`screen` 变为 `PAUSE_MENU`；`close_pause_menu` 关闭暂停菜单返回原界面。`state.pause_menu` 结构为 `{ open, title, page, page_type, is_root, can_resume, can_settings, can_compendium, can_give_up, can_save_and_quit, can_quick_sl, can_back, buttons }`，`buttons[]` 每项含 `{ id, node_name, label, enabled, danger }`，`id` 为 `resume` / `settings` / `compendium` / `give_up` / `save_and_quit` / `quick_sl`；多人客户端的 `disconnect` 按钮被排除。
+- 暂停菜单根页可执行 `abandon_run`（打开 `NAbandonRunConfirmPopup`，用 `confirm_modal` / `dismiss_modal` 处理）、`save_and_quit`、`quick_sl`；确认弹窗叠加时 `screen=MODAL`、`pause_menu.open=true`，`state.modal` 含 `title`、`body`、`confirm_label`、`dismiss_label`、`can_confirm`、`can_dismiss`。
 - 隐藏窗口动作仅 Windows 生效；`state.window` 返回 `{ visible, hidden, hotkey, audio_muted }`，全局快捷键默认 `Ctrl+Alt+H`。只隐藏窗口，不会隐藏任务管理器中的进程。
 
 ## 事件流 `/events/stream`

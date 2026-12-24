@@ -45,6 +45,41 @@ internal static partial class GameStateReader
             return actions.ToArray();
         }
 
+        if (IsPauseMenuOpen(screenContext))
+        {
+            var pausePayload = BuildPauseMenuPayload();
+            if (pausePayload != null && pausePayload["is_root"] is true)
+            {
+                actions.Add(Descriptor("close_pause_menu"));
+                if (pausePayload["can_give_up"] is true)
+                {
+                    actions.Add(Descriptor("abandon_run"));
+                }
+                if (CanSaveAndQuit(screenContext, runState))
+                {
+                    actions.Add(Descriptor("save_and_quit"));
+                }
+                if (CanQuickSl(screenContext, runState))
+                {
+                    actions.Add(Descriptor("quick_sl"));
+                }
+            }
+            else
+            {
+                if (CanCloseMainMenuSubmenu(screenContext))
+                {
+                    actions.Add(Descriptor("close_main_menu_submenu"));
+                }
+                actions.Add(Descriptor("close_pause_menu"));
+            }
+            return actions.ToArray();
+        }
+
+        if (CanOpenPauseMenu(screenContext, runState))
+        {
+            actions.Add(Descriptor("open_pause_menu"));
+        }
+
         if (screenContext is NUnlockScreen)
         {
             if (CanConfirmUnlock(screenContext))

@@ -61,6 +61,7 @@ internal static partial class GameStateReader
         var crystalSphere = BuildCrystalSpherePayload(screenContext);
         var bundles = BuildBundlePayload(screenContext);
         var capstone = BuildCapstonePayload(screenContext);
+        var pauseMenu = BuildPauseMenuPayload();
         var actionDescriptors = BuildActionDescriptors(screenContext, screen, runState, combatState, inCombat, shop, rest, eventPayload, reward, selection, relicSelection, chest);
         var actionNames = actionDescriptors
             .Select(descriptor => TryRead(() => descriptor["name"]?.ToString(), null))
@@ -101,6 +102,7 @@ internal static partial class GameStateReader
             ["reward"] = reward,
             ["bundles"] = bundles,
             ["capstone"] = capstone,
+            ["pause_menu"] = pauseMenu,
             ["modal"] = modal,
             ["game_over"] = gameOver,
             ["window"] = WindowVisibilityService.BuildPayload(),
@@ -577,6 +579,11 @@ internal static partial class GameStateReader
         if (screenContext == null)
         {
             return "UNKNOWN";
+        }
+
+        if (IsPauseMenuOpen(screenContext))
+        {
+            return "PAUSE_MENU";
         }
 
         var typeName = screenContext.GetType().Name;

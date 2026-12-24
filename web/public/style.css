@@ -38,6 +38,9 @@
   /* 设置弹窗：游戏通用垂直弹窗 popup_vertical + 暂停菜单选项底图 reward_item_button */
   --settings-panel-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fpopup_vertical");
   --settings-button-url: url("api/resources/asset?key=images%2Fui%2Freward_screen%2Freward_item_button");
+  /* 暂停菜单左下返回按钮：红色横幅底 + 内部米色箭头 */
+  --pause-back-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fback_button");
+  --pause-arrow-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_arrow");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -431,6 +434,216 @@ body.mobile-ui .blitzmap { height: 40px; }
 .settings-menu .modeswitch button.on:hover:not(:disabled)::before,
 .settings-menu button.toggle.on:hover:not(:disabled)::before {
   filter: brightness(1.08) saturate(1.18);
+}
+
+/* ---------- 暂停菜单 ----------
+   还原游戏 NPauseMenu：85% 黑遮罩、居中金色「已暂停」标题、竖排 reward_item_button 按钮
+   （372×80 按网页 0.5 倍缩放为 186×40）、左下角红色返回横幅。z-index 低于设置弹窗，
+   在暂停菜单里点「设置」时复用现有 #settingsMenu 叠在上面。 */
+.pause-menu {
+  position: fixed; inset: 0; z-index: 75;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, .85);
+}
+.pause-menu[hidden] { display: none; }
+.pause-panel {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  max-width: 100%; max-height: 100%;
+}
+.pause-title {
+  margin: 0 0 4px;
+  font-family: var(--font-game-display);
+  font-weight: 700; font-size: 32px; line-height: 32px; letter-spacing: 2px;
+  color: var(--game-gold);
+  -webkit-text-stroke: 4px rgba(0, 0, 0, .5);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, .4);
+  white-space: nowrap;
+}
+.pause-buttons {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  width: 100%;
+}
+.pause-btn {
+  position: relative; isolation: isolate;
+  width: 186px; max-width: 100%; height: 40px; min-height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 15px; margin: 0;
+  border: 0; border-radius: 0; background: transparent;
+  font-family: var(--font-game-ui); font-size: 16px; font-weight: 500; line-height: 1;
+  text-align: center; color: var(--game-cream);
+  -webkit-text-stroke: .8px rgba(36, 85, 92, .85);
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  cursor: pointer;
+  transition: color .12s ease;
+}
+.pause-btn::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border: 14px solid transparent;
+  border-image: var(--settings-button-url) 48 fill / 14px / 0 stretch;
+  filter: brightness(.88) saturate(.95);
+  transform-origin: center;
+  transition: transform .12s ease, filter .12s ease;
+  pointer-events: none;
+}
+.pause-btn:hover:not(:disabled) { color: var(--game-gold); }
+.pause-btn:hover:not(:disabled)::before {
+  filter: brightness(1.02) saturate(1.1);
+  transform: scale(1.04);
+}
+.pause-btn:active:not(:disabled) { transform: translateY(3px); }
+.pause-btn:active:not(:disabled)::before {
+  filter: brightness(.88) saturate(.95);
+  transform: scale(.85);
+}
+.pause-btn.danger::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); }
+.pause-btn.danger:hover:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1.1) brightness(1.03); transform: scale(1.04); }
+.pause-btn.danger:active:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); transform: scale(.85); }
+.pause-btn:disabled { opacity: .42; filter: grayscale(.65); cursor: default; }
+.pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
+
+/* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头，点击返回/继续 */
+.pause-back {
+  position: absolute; left: 4px; bottom: 122px;
+  width: 100px; height: 55px; padding: 0; margin: 0;
+  border: 0; background: var(--pause-back-url) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
+  cursor: pointer;
+  transition: transform .12s ease;
+}
+.pause-back:hover { transform: scale(1.05); }
+.pause-back:active { transform: scale(.97); }
+.pause-back-arrow {
+  position: absolute; left: 33px; top: 7px; width: 40px; height: 40px;
+  background: var(--pause-arrow-url) center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* 放弃确认弹窗：游戏 VerticalPopup（522×600 按 0.5 倍缩放），底图同 popup_vertical */
+.pause-confirm {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, .35);
+}
+.pause-confirm-panel {
+  position: relative; isolation: isolate;
+  width: min(262px, calc(100vw - 48px)); height: 300px;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 28px 25px 24px; text-align: center;
+}
+.pause-confirm-panel::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border: 26px solid transparent;
+  border-image: var(--settings-panel-url) 64 fill / 26px / 0 stretch;
+  filter: hue-rotate(18deg) saturate(.6) brightness(1.22);
+  pointer-events: none;
+}
+.pause-confirm-title {
+  flex: none;
+  font-family: var(--font-game-display); font-weight: 700;
+  font-size: 16px; line-height: 1.3;
+  color: var(--game-gold);
+  text-shadow: 0 2px 2px rgba(0, 0, 0, .45);
+}
+.pause-confirm-body {
+  flex: 1; min-height: 0; width: 100%;
+  overflow-y: auto;
+  padding: 10px 2px 4px;
+  font-size: 13px; line-height: 1.5;
+  color: var(--game-cream);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+}
+.pause-confirm-actions {
+  flex: none; width: 100%;
+  display: flex; justify-content: center; gap: 6px;
+}
+.pause-confirm-actions .pause-btn {
+  width: 92px; height: 34px; min-height: 34px; padding: 0 6px; font-size: 13px;
+}
+
+/* 网页版百科大全：暂停菜单里的一个子页，复用游戏弹窗底图与按钮底图 */
+.pause-panel.compendium-panel {
+  position: relative; isolation: isolate;
+  width: min(360px, calc(100vw - 32px));
+  height: min(540px, calc(100vh - 120px));
+  padding: 26px 24px 22px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+}
+.compendium-panel::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border: 26px solid transparent;
+  border-image: var(--settings-panel-url) 64 fill / 26px / 0 stretch;
+  filter: hue-rotate(18deg) saturate(.6) brightness(1.22);
+  pointer-events: none;
+}
+.comp-head { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.comp-title {
+  font-family: var(--font-game-display); font-weight: 700; font-size: 22px; line-height: 1.2;
+  color: var(--game-gold);
+  -webkit-text-stroke: 2px rgba(0, 0, 0, .45);
+  paint-order: stroke fill;
+}
+.comp-count { font-size: 12px; color: rgba(255, 246, 226, .72); white-space: nowrap; }
+.comp-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.pause-btn.comp-tab {
+  width: auto; max-width: none; height: 32px; min-height: 32px; padding: 0 4px; font-size: 13px;
+}
+.pause-btn.comp-tab.on { color: var(--game-gold); }
+.pause-btn.comp-tab.on::before { filter: brightness(1.02) saturate(1.1); }
+.comp-search {
+  flex: none; width: 100%; height: 32px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 246, 226, .24); border-radius: 0;
+  background: rgba(0, 0, 0, .3);
+  color: var(--game-cream);
+  font: 13px var(--font-game-ui);
+  outline: none;
+}
+.comp-search:focus { border-color: var(--game-gold); }
+.comp-search::placeholder { color: rgba(255, 246, 226, .45); }
+.comp-list {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  padding-right: 2px;
+}
+.comp-item {
+  padding: 7px 9px;
+  background: rgba(0, 0, 0, .22);
+  border-left: 2px solid rgba(239, 200, 81, .55);
+}
+.comp-item[hidden] { display: none; }
+.comp-item-name {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  font-size: 13px; font-weight: 600; line-height: 1.35;
+  color: var(--game-gold);
+}
+.comp-item-meta { font-size: 11px; font-weight: 400; color: rgba(255, 246, 226, .55); }
+.comp-item-desc {
+  margin-top: 2px;
+  font-size: 12px; line-height: 1.45;
+  color: var(--game-cream);
+  white-space: pre-wrap; word-break: break-word;
+}
+.comp-empty {
+  padding: 18px 4px; text-align: center;
+  font-size: 12px; color: rgba(255, 246, 226, .7);
+}
+.comp-empty[hidden] { display: none; }
+.comp-retry {
+  margin-left: 6px; padding: 2px 8px;
+  border: 1px solid rgba(239, 200, 81, .6);
+  background: rgba(0, 0, 0, .25);
+  color: var(--game-gold);
+  font: 12px var(--font-game-ui);
+  cursor: pointer;
 }
 
 .hud { display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; font-size: 16px; font-weight: 400; margin-left: 0; }

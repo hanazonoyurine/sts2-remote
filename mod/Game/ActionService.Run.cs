@@ -151,6 +151,19 @@ internal static partial class ActionService
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         var screen = GameStateReader.ResolveScreen(currentScreen);
+        if (GameStateReader.IsPauseMenuOpen(currentScreen))
+        {
+            var giveUpButton = GameStateReader.FindPauseMenuButton(GameStateReader.GetPauseMenuNode(), "GiveUp");
+            if (!GameStateReader.IsPauseMenuButtonUsable(giveUpButton))
+            {
+                throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "abandon_run", screen });
+            }
+
+            giveUpButton!.ForceClick();
+            var pauseStable = await WaitForModalOpenAsync(TimeSpan.FromSeconds(10));
+            return pauseStable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+        }
+
         if (currentScreen is not NMainMenu mainMenu)
         {
             throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "abandon_run", screen });

@@ -26,6 +26,7 @@
 
 - **状态与动作**：`/health`、`/state`（含紧凑视图）、`/snapshot`、`/actions`、`POST /action`，覆盖主菜单、新开局/角色选择、地图、战斗、药水、商店、事件、休息、宝箱、奖励备选、选牌/遗物、时间线/解锁、水晶球、牌堆查看、卡牌预览、撤销结束回合、结局与返回主菜单。
 - **快速 SL / 保存退出**：`quick_sl`、`save_and_quit`，仅单人进行中的对局可用；暂停菜单末尾也会注入「快速 SL」按钮，与网页端共用同一套原地重载流程。
+- **暂停菜单接口**：`open_pause_menu` / `close_pause_menu` 打开/关闭游戏原版暂停菜单，`/state` 新增 `pause_menu` 字段（含 `open`、标题、当前页、`is_root`、各按钮可用性与 `buttons` 列表）；暂停菜单内可直接调用 `abandon_run`（弹出游戏内确认框）、`save_and_quit` 与 `quick_sl`。确认弹窗叠加时 `screen=MODAL` 但 `pause_menu.open=true`。
 - **事件流**：`GET /events/stream` 支持 `Last-Event-ID` / `?since=` 回放最近 128 条事件，15 秒心跳。
 - **网页数据接口**：`GET /data` 与 `GET /data/{collection}` 提供 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，支持 `ETag` / `304`。
 - **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`；除原始贴图外，还按内嵌配方表即时生成 `icons/<name>`（1008 个图标）和 `card-native/<name>`（71 个原画卡框/横幅/名牌），仓库无需随附游戏图片。`GET /resources/spine/manifest` 与 `GET /resources/spine/bundle?key=...` 提供通用 Spine 骨架/图集/贴图页提取接口（覆盖 PCK 中全部 170 套骨架，供后续选角背景、Boss、怪物、场景等接入）。
@@ -38,6 +39,7 @@
 ### 网页端
 
 - 经典界面与伪装界面，文字 / 图标 / 原画三种模式；设置面板内可快速读档、隐藏游戏窗口、切换伪装界面、启动/关闭游戏（按钮不加提示框）。
+- **对局暂停菜单**：对局内点顶栏齿轮调用 `open_pause_menu`，网页端还原游戏暂停菜单（85% 黑遮罩、金色「已暂停」、继续/设置/百科大全/放弃/保存并退出/快速 SL 按钮与左下返回箭头）；「设置」叠开游戏风格设置弹窗，「放弃」显示游戏确认弹窗，「百科大全」用 `/data/cards`、`/data/relics`、`/data/potions` 提供网页图鉴与搜索，「快速 SL」复用同一套 `quick_sl` 读档流程。
 - Node 网关 `server.mjs` 静态托管 `web/public`，把 `/api/*` 同源转发到 `127.0.0.1:8080`，去掉 `Origin` 并处理令牌 cookie。
 - 网页端离线面板提供 **安装 / 更新 Mod** 按钮；仓库提供 **`安装网页端.cmd`**，支持互相一键安装/更新。
 - 详见 [`web/README.md`](web/README.md)。
