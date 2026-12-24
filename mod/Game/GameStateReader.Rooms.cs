@@ -67,7 +67,8 @@ internal static partial class GameStateReader
                         ["title"] = TryRead(() => FormatEventLoc(eventModel, opt.Title), ""),
                         ["description"] = TryRead(() => FormatEventLoc(eventModel, opt.Description), ""),
                         ["is_locked"] = TryRead(() => opt.IsLocked, false),
-                        ["is_proceed"] = TryRead(() => opt.IsProceed, false)
+                        ["is_proceed"] = TryRead(() => opt.IsProceed, false),
+                        ["has_relic_preview"] = TryRead(() => opt.Relic != null, false)
                     });
                 }
             }
