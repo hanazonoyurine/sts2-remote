@@ -35,6 +35,9 @@
   /* 顶栏底图和角色/药水栏底框（90×85 九宫格），均由 Mod 资源接口按需提供 */
   --topbar-bg-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Ftop_bar%2Ftop_bar");
   --topbar-frame-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Ftop_bar%2Ftop_bar_char_backdrop");
+  /* 设置弹窗：游戏通用垂直弹窗 popup_vertical + 暂停菜单选项底图 reward_item_button */
+  --settings-panel-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fpopup_vertical");
+  --settings-button-url: url("api/resources/asset?key=images%2Fui%2Freward_screen%2Freward_item_button");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -343,49 +346,92 @@ body {
 }
 body.mobile-ui .top.blitz-run .top-inner { padding: 0 14px; }
 body.mobile-ui .blitzmap { height: 40px; }
-/* 设置菜单：屏幕居中的弹窗，点遮罩或 Esc 关闭。挂在独立的 #settingsMenu（不属于顶栏），主菜单也能打开 */
+/* 设置菜单：屏幕居中的弹窗，点遮罩或 Esc 关闭。挂在独立的 #settingsMenu（不属于顶栏），主菜单也能打开。
+   弹窗底图用游戏通用垂直弹窗 popup_vertical（按 NSettingsScreenPopup 的 HSV h=.08/s=.4/v=1.2 近似着色），
+   选项底图用暂停菜单按钮 reward_item_button（NPauseMenuButton 常态 s=.8/v=.9，悬停 s/v=1.1 且文字变金），
+   遮罩与游戏 CapstoneBackstop 一致为 85% 黑。 */
 .settings-menu {
   position: fixed; inset: 0; z-index: 80;
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
-  background: rgba(4, 6, 10, .62);
+  background: rgba(0, 0, 0, .85);
 }
 .settings-menu[hidden] { display: none; }
 .settings-panel {
-  width: min(260px, 100%);
-  padding: 6px;
-  display: flex; flex-direction: column; gap: 6px;
-  background: var(--panel2); border: 1px solid var(--line); border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+  position: relative;
+  isolation: isolate;
+  width: min(300px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 26px 24px 24px;
+  display: flex; flex-direction: column; gap: 8px;
+  background: transparent; border: 0; border-radius: 0;
+  box-shadow: none;
+}
+.settings-panel::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  border: 26px solid transparent;
+  border-image: var(--settings-panel-url) 64 fill / 26px / 0 stretch;
+  filter: hue-rotate(18deg) saturate(.6) brightness(1.22);
+  pointer-events: none;
 }
 .settings-menu button {
-  width: 100%; text-align: center; padding: 9px 12px;
-  font-size: 12.5px; border-radius: 6px;
-  border: 1px solid var(--line); background: transparent;
+  position: relative;
+  isolation: isolate;
+  width: 100%; min-height: 36px;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 8px 16px;
+  font-size: 13px; font-weight: 500; line-height: 1.35;
+  color: var(--game-cream);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+  border: 0; border-radius: 0; background: transparent;
+  transition: color .12s ease;
 }
-.settings-menu button:hover:not(:disabled) { background: #2b313d; border-color: var(--accent); }
-.settings-menu button.primary { background: transparent; border-color: var(--accent); color: var(--accent); }
-.settings-menu button.primary:hover:not(:disabled) { background: #2b313d; }
-.settings-menu button.danger { background: transparent; color: var(--red); border-color: rgba(217, 82, 75, .6); }
-.settings-menu button.danger:hover:not(:disabled) { background: #35262a; border-color: var(--red); }
+.settings-menu button::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  border: 14px solid transparent;
+  border-image: var(--settings-button-url) 48 fill / 14px / 0 stretch;
+  filter: brightness(.88) saturate(.95);
+  transform-origin: center;
+  transition: transform .12s ease, filter .12s ease;
+  pointer-events: none;
+}
+.settings-menu button:hover:not(:disabled) {
+  background: transparent; border-color: transparent;
+  color: var(--game-gold);
+}
+.settings-menu button:hover:not(:disabled)::before {
+  filter: brightness(1.02) saturate(1.1);
+  transform: scale(1.04);
+}
+.settings-menu button.primary { background: transparent; color: var(--game-cream); }
+.settings-menu button.danger { background: transparent; color: #ff9a8f; }
+.settings-menu button.danger:hover:not(:disabled) { color: var(--game-gold); }
 /* 界面模式三联按钮：文字 / 图标 / 原画 */
 .settings-menu .modeswitch {
-  display: grid; grid-template-columns: repeat(3, 1fr);
-  border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  border: 0; border-radius: 0; overflow: visible;
   background: transparent;
 }
 .settings-menu .modeswitch button {
-  width: auto; margin: 0; padding: 8px 4px;
-  border: 0; border-right: 1px solid var(--line); border-radius: 0;
-  font-size: 12px; color: var(--dim); background: transparent;
+  width: auto; min-height: 34px; margin: 0; padding: 7px 4px;
+  border: 0; border-radius: 0;
+  font-size: 12px;
 }
-.settings-menu .modeswitch button:last-child { border-right: 0; }
-.settings-menu .modeswitch button:hover:not(:disabled) { border-color: transparent; background: #2b313d; }
-.settings-menu .modeswitch button.on { color: var(--green); background: rgba(76, 175, 109, .14); }
-.settings-menu .modeswitch button.on:hover:not(:disabled) { border-color: transparent; background: rgba(76, 175, 109, .22); }
-/* 精简卡牌描述开关：与模式切换同宽的独立开关按钮 */
-.settings-menu button.toggle.on { color: var(--green); border-color: rgba(76, 175, 109, .45); background: rgba(76, 175, 109, .14); }
-.settings-menu button.toggle.on:hover:not(:disabled) { border-color: rgba(76, 175, 109, .6); background: rgba(76, 175, 109, .22); }
+.settings-menu .modeswitch button.on,
+.settings-menu button.toggle.on { color: var(--game-gold); }
+.settings-menu .modeswitch button.on::before,
+.settings-menu button.toggle.on::before {
+  filter: brightness(1.02) saturate(1.1);
+}
+.settings-menu .modeswitch button.on:hover:not(:disabled)::before,
+.settings-menu button.toggle.on:hover:not(:disabled)::before {
+  filter: brightness(1.08) saturate(1.18);
+}
 
 .hud { display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; font-size: 16px; font-weight: 400; margin-left: 0; }
 .hud .item { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
