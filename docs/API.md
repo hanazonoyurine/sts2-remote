@@ -113,18 +113,18 @@ Content-Type: application/json
 - `localization` 导出 `{ language, tables }`（覆盖游戏内 46 张本地化表）；`ancient-dialogues` 从 `ancients` 表按台词 key 汇总。两者随当前语言实时导出，不永久缓存。
 - `relic-values` 含遗物描述变量规则（含 9 个遗物的 `dynamic_vars`）；`potion-values` 含药水数值。
 - `hover-tips` 返回 `{ models, dynamic_models, dynamic_rules }`，来自内嵌的 `mod/Data/hover-tips.json`。
-- `assets` 返回内嵌的 `mod/Data/assets.json` 图标清单（只含逻辑 key 与网页端静态路径，不含图片二进制）。
+- `assets` 返回内嵌的 `mod/Data/assets.json` 图标清单（只含逻辑 key 与静态路径，不含图片二进制），并附加 `resource_files`：把每个逻辑图标 key 映射到 `/resources/asset?key=icons%2F<name>`，供网页端优先走 Mod 按需提取。
 
 ## 资源接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/resources/manifest` | 从 `SlayTheSpire2.pck` 生成/读取贴图清单：`format`、`version`、`generated_at`、`count`、`asset_url`、`entries`。条目 key 为源路径去扩展名，value 含 `width`/`height`/`size`。 |
-| GET | `/resources/asset?key=<key>` | 按 key 返回 `image/webp`；带 `X-Sts2-Cache: miss|hit` 与长期 `Cache-Control`。首次请求按需提取/转码并缓存。 |
+| GET | `/resources/manifest` | 从 `SlayTheSpire2.pck` 生成/读取贴图清单：`format`、`version`、`generated_at`、`count`、`asset_url`、`entries`。条目分两类：源贴图（key 为源路径去扩展名，value 含 `width`/`height`/`size`）与派生素材（`icons/<name>` 1008 个图标、`card-native/<name>` 71 个原画卡框/横幅/边框/名牌，由内嵌 `resource-recipes.json` 从 PCK 源图/图集裁剪、缩放、着色、合成，响应附带 `transform`）。 |
+| GET | `/resources/asset?key=<key>` | 按 key 返回 `image/webp`；带 `X-Sts2-Cache: miss|hit` 与长期 `Cache-Control`。首次请求按需提取/转码（派生 key 按配方即时生成）并缓存。 |
 
 缓存位置：清单 `user://sts2-remote-cache/resources-manifest.json`，贴图
-`user://sts2-remote-cache/resources/<manifest-version>/<key>.webp`。缓存版本由格式版本、
-PCK 大小与修改时间组成；升级游戏或清空缓存后会自动重建。
+`user://sts2-remote-cache/resources/<manifest-version>/<key>.webp`。缓存版本由清单格式版本、
+内嵌配方表哈希、PCK 大小与修改时间组成；升级游戏、修改配方或清空缓存后会自动重建。
 
 ## 游戏启停接口
 

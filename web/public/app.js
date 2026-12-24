@@ -161,28 +161,39 @@ function normalizeIconKey(path) {
   return s.toLowerCase();
 }
 
+const BLANK_ICON = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+
 function iconUrl(path) {
   if (!path) return '';
   const key = normalizeIconKey(path);
   if (!key) return '';
   const hit = ICON_INDEX[key];
   if (hit) return hit;
+  if (!ASSET_MANIFEST) return BLANK_ICON;
   // 清单未加载或缺少条目时退回旧的 PNG 静态文件
   return 'icons/' + key + '.png';
 }
 
 function loadAssetManifest(data) {
-  if (!data || typeof data !== 'object' || !data.files) return;
+  if (!data || typeof data !== 'object') return;
   ASSET_MANIFEST = data;
+  const resourceFiles = data.resource_files;
+  const source = resourceFiles && typeof resourceFiles === 'object' && Object.keys(resourceFiles).length
+    ? resourceFiles
+    : data.files;
   const index = Object.create(null);
-  Object.keys(data.files).forEach((key) => {
-    index[normalizeIconKey(key)] = data.files[key];
-  });
+  if (source) {
+    Object.keys(source).forEach((key) => {
+      const value = source[key];
+      if (typeof value === 'string' && value) index[normalizeIconKey(key)] = value;
+    });
+  }
   ICON_INDEX = index;
   const root = document.documentElement;
   if (root && root.style) {
     root.style.setProperty('--icon-map-circle-4', `url("${iconUrl('map_circle_4')}")`);
     root.style.setProperty('--icon-melody-glow', `url("${iconUrl('melody_glow')}")`);
+    root.style.setProperty('--icon-pile-count', `url("${iconUrl('icon_pile_count')}")`);
   }
 }
 
@@ -4201,13 +4212,14 @@ function nativeCardInfo(card, meta) {
   const energyIcon = artResourceUrl(energyResKey) || artResourceUrl('images/packed/common_ui/card/energy_colorless') || '';
   const isAncient = rarity === 'ancient';
   const ancientBgType = rawType === 'attack' ? 'attack' : rawType === 'power' ? 'power' : 'skill';
+  const nativeUrl = (name) => artResourceUrl('card-native/' + name) || ('assets/card-native/' + name + '.webp');
   return {
     id, rarity, rawType, color, type, borderType, bannerMat, frameMat, energyKey,
     energyIcon, isAncient, ancientBgType,
-    frameUrl: 'assets/card-native/frame_' + frameMat + '_' + type + '.webp',
-    bannerUrl: 'assets/card-native/banner_' + bannerMat + '.webp',
-    borderUrl: 'assets/card-native/' + borderType + '_' + bannerMat + '.webp',
-    plaqueUrl: 'assets/card-native/plaque_' + bannerMat + '.webp',
+    frameUrl: nativeUrl('frame_' + frameMat + '_' + type),
+    bannerUrl: nativeUrl('banner_' + bannerMat),
+    borderUrl: nativeUrl(borderType + '_' + bannerMat),
+    plaqueUrl: nativeUrl('plaque_' + bannerMat),
     ancientBorderUrl: artResourceUrl('images/compressed_ui/ancient_card_border') || '',
     ancientTextBgUrl: artResourceUrl('images/compressed_ui/ancient_text_bg_' + ancientBgType) || '',
     ancientBannerUrl: artResourceUrl('images/packed/common_ui/card/ancient_banner') || '',
@@ -6924,11 +6936,12 @@ function renderEvent() {
   )).join('');
   const evTitleRaw = eventTitle(ev);
   const evAvatar = ANCIENT_AVATAR_FILES[String((ev && ev.event_id) || '').toLowerCase()] || '';
+  const evAvatarSrc = evAvatar ? iconUrl(evAvatar) : '';
   const evArt = originalArtEnabled() ? bannerArtHtml(eventArtResourceKey(ev), 'event-art') : '';
   return `
     <div class="panel event-panel">
       ${evArt}
-      <h3 class="event-title">${evAvatar ? `<img class="event-ancient-avatar" src="${esc(evAvatar)}" alt="" draggable="false" />` : ''}<span data-tip-keywords="${esc(evTitleRaw)}">${rich(evTitleRaw)}</span></h3>
+      <h3 class="event-title">${evAvatarSrc ? `<img class="event-ancient-avatar" src="${esc(evAvatarSrc)}" alt="" draggable="false" />` : ''}<span data-tip-keywords="${esc(evTitleRaw)}">${rich(evTitleRaw)}</span></h3>
       ${ancientTalkHtml(ev)}
       ${ev.description ? `<p style="color:#c3cad6;margin:0 0 12px" data-tip-keywords="${esc(ev.description)}">${rich(ev.description)}</p>` : ''}
       <div class="col">${opts || '<span class="empty">没有可选选项</span>'}</div>
@@ -8378,6 +8391,7 @@ async function refreshDirect(force) {
   // 游戏未启动/Mod 未就绪时先直接显示离线页，不要把整个启动流程卡在会超时的 /api/state、/api/data 上
   if (!(game && game.running && game.api_ready)) {
     bootStatePending = false;
+    loadAssetManifest({});
     render();
     refreshDirect(false);
     await localeReady;

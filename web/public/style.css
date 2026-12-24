@@ -993,7 +993,7 @@ body.mobile-ui main:has(> .combat-hint) > :first-child { margin-top: 0; }
 .pilebtn[data-pile="draw"] .pile-n,
 .pilebtn[data-pile="discard"] .pile-n {
   width: 17.4px; height: 17.4px; top: 13.1px;
-  background: url("icons/icon_pile_count.png") center / contain no-repeat;
+  background: var(--icon-pile-count, url("icons/icon_pile_count.png")) center / contain no-repeat;
 }
 .pilebtn[data-pile="draw"] { margin-right: auto; }
 .combat-endrow .endturn + .pilebtn[data-pile="discard"] { margin-left: 6px; }

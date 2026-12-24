@@ -2,7 +2,7 @@
 
 本目录是 `sts2-remote` monorepo 的网页端：本地 Node 网关 + 经典界面 + 伪装界面，默认监听 `127.0.0.1:8787`，把 Mod 的 `127.0.0.1:8080` 接口包装成同源页面。
 
-完整项目说明、Mod 构建与许可证见上层 [`../README.md`](../README.md)。本目录只包含网页源码与本地网关；游戏图标、原画、本地化文本等衍生资源都在本地由 `.gitignore` 排除，首次打开默认是**文字模式**，无需游戏素材即可使用。
+完整项目说明、Mod 构建与许可证见上层 [`../README.md`](../README.md)。本目录只包含网页源码与本地网关；游戏图标、原画、本地化文本等衍生资源都在本地由 `.gitignore` 排除，首次打开默认是**文字模式**，无需游戏素材即可使用；图标和原画由运行中的 Mod 按需提取。
 
 ## 启动
 
@@ -62,18 +62,18 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 
 - **经典界面**：`public/index.html` + `app.js`，按 Mod 的 `available_actions` 渲染主菜单、选角、地图、战斗、药水、商店、事件、休息、宝箱、奖励、选牌、时间线等。
 - **伪装界面**：`public/agent.html` + `agent.js`，纯文本控制台外观、保留高亮；设置里的「伪装界面」入口可切换，伪装界面左下角可切回经典界面或隐藏游戏窗口。
-- **文字 / 图标 / 原画**：默认文字模式；图标模式依赖 `public/assets/icons/` 本地 WebP；原画模式优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载，Mod 不可用时回退本地 `public/assets/resources.json`。
+- **文字 / 图标 / 原画**：默认文字模式；图标与原画卡框优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载（图标 1008 个、卡框 71 个），干净源码仓库即可显示；Mod 不可用时才回退本地 `public/assets/` 静态素材。字体与 Spine 角色背景暂未迁移，缺失时分别回退系统字体与忽略背景。
 - 设置面板按钮不加提示框；出牌交互与快捷键 `Esc` / `E` 与游戏一致。
 
 ### 本地游戏素材（可选，不提交）
 
 ```text
-public/icons/        图标源 PNG
+public/icons/        图标源 PNG（仅离线回退/生成清单用）
 public/assets/       图标 WebP、原画离线回退等生成物
 public/locales/      旧的本地化静态备份
 ```
 
-从自己合法的游戏副本提取/整理图标到 `public/icons/` 后，可运行 `python tools/sync_icons.py` 生成 `public/assets/icons/`。贴图通道解码问题见 [`纹理解码注意事项.md`](纹理解码注意事项.md)。
+联网运行 Mod 时不需要这些目录：图标与卡框由 Mod 从游戏 PCK 按需生成。只有需要离线回退时，才从自己合法的游戏副本提取/整理图标到 `public/icons/`，并运行 `python tools/sync_icons.py` 生成 `public/assets/icons/`。贴图通道解码问题见 [`纹理解码注意事项.md`](纹理解码注意事项.md)。
 
 ## 外网访问
 
@@ -97,6 +97,6 @@ tools/                     本机素材生成与数据辅助脚本
 2. **安装 Mod 提示找不到游戏**：在 `web/config.json` 填写 `gameDir` 或设置 `STS2_GAME_DIR`。
 3. **安装提示游戏正在运行**：先关闭游戏（退出 `SlayTheSpire2.exe`）再点安装。
 4. **没有 Release 资产**：默认自动回退源码构建，需要 .NET SDK 与 Python；也可以在 GitHub 发布带 `STS2Remote-<版本>.zip` 的 Release。
-5. **图标模式缺图**：源码仓库默认文字模式；图标素材需要按上文在本地生成。
+5. **图标模式缺图 / 原画卡框缺失**：确认游戏已带 Mod 启动且 `/resources/manifest` 可访问；Mod 正常时会自动通过 `/resources/asset` 按需提取。离线使用才需要准备本地素材目录。
 
 许可证与声明见仓库根目录 [`../LICENSE`](../LICENSE) 与 [`../NOTICE`](../NOTICE)。

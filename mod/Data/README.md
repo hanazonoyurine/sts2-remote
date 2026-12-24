@@ -1,8 +1,9 @@
 # 内嵌静态数据说明
 
-本目录的两个 JSON 文件会被编译进 `STS2Remote.dll`，分别由 `/data/hover-tips`
-和 `/data/assets` 返回。它们只包含模型 ID、枚举引用与清单元数据，不包含游戏源码、
-文案正文或图片二进制。游戏版本变化后可以按下面的方式重新生成。
+本目录的三个 JSON 文件会被编译进 `STS2Remote.dll`，分别由 `/data/hover-tips`、
+`/data/assets` 返回或供 `/resources/manifest` 生成派生资源。它们只包含模型 ID、
+枚举引用、清单元数据或派生配方，不包含游戏源码、文案正文或图片二进制。游戏版本
+变化后可以按下面的方式重新生成。
 
 ## `hover-tips.json`
 
@@ -39,7 +40,19 @@ python tools/sync_icons.py
 # 默认写入 mod/Data/assets.json，可用 --mod-data 指定其他输出
 ```
 
+## `resource-recipes.json`
+
+由 `web/tools/build_resource_recipes.py` 生成（需要本机游戏 PCK 与 Pillow），记录
+`icons/<name>`（1008 个图标）与 `card-native/<name>`（71 个原画卡框/横幅/边框/名牌）
+的派生方式：源贴图路径或图集 `tres` 区域、`rect`/`trim`/`pad`/`recolor`/`resize`/`fit`/`canvas`
+等变换。文件只保存配方参数，不含图片本体；Mod 启动时嵌入 DLL 并按配方从 PCK 即时生成 WebP。
+
+```powershell
+$env:STS2_GAME_DIR="D:/SteamLibrary/steamapps/common/Slay the Spire 2"
+python web/tools/build_resource_recipes.py
+```
+
 ## 注意
 
-- 两个文件均随仓库提供以保证离线可构建；只有游戏版本升级或图标集变化时才需要重新生成。
+- 三个文件均随仓库提供以保证离线可构建；只有游戏版本升级或图标集变化时才需要重新生成。
 - 重新生成后请检查 `git diff`，不要提交临时目录、反编译源码或任何游戏资源文件。

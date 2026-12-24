@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,8 +15,25 @@ internal sealed class ResourceService
     public const string LogTag = "[STS2Remote]";
     public static ResourceService Instance { get; } = new();
 
-    private static readonly TimeSpan GameThreadTimeout = TimeSpan.FromSeconds(15);
+    private const int ManifestFormatVersion = 9;
+    private const string RecipesResourceName = "Sts2Remote.Data.resource-recipes.json";
+    private static readonly TimeSpan GameThreadTimeout = TimeSpan.FromSeconds(30);
     private static readonly Regex CtexPathRegex = new("path(?:\\.[a-z0-9_]+)?=\"res://([^\"]+\\.ctex)\"", RegexOptions.Compiled);
+
+    private static readonly Lazy<byte[]> RecipeBytes = new(() =>
+    {
+        using var stream = typeof(ResourceService).Assembly.GetManifestResourceStream(RecipesResourceName)
+            ?? throw new InvalidOperationException($"Missing embedded resource: {RecipesResourceName}");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    });
+
+    private static readonly Lazy<RecipeDocument> Recipes = new(() =>
+        JsonSerializer.Deserialize<RecipeDocument>(RecipeBytes.Value, ManifestJsonOptions) ?? new RecipeDocument());
+
+    private static readonly Lazy<string> RecipeHash = new(() =>
+        Convert.ToHexString(SHA256.HashData(RecipeBytes.Value))[..16].ToLowerInvariant());
 
     private static readonly string[] ExcludePrefixes =
     {
@@ -40,6 +58,11 @@ internal sealed class ResourceService
 
     private readonly object _manifestGate = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new(StringComparer.Ordinal);
+    private readonly object _decodedCacheGate = new();
+    private readonly Dictionary<string, DecodedImage> _decodedCache = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _decodedLru = new();
+    private long _decodedCacheBytes;
+    private const long MaxDecodedCacheBytes = 256L * 1024 * 1024;
     private ManifestDocument? _manifest;
     private string? _cacheRoot;
 
@@ -104,17 +127,27 @@ internal sealed class ResourceService
                 ?? throw new ApiException(503, "resource_unavailable", "Could not locate SlayTheSpire2.pck next to the game executable.");
             var ctexPath = entry.Ctex;
 
-            byte[]? bytes = TryExtractEmbeddedWebp(pckPath, entry);
+            byte[]? bytes = entry.Transform == null ? TryExtractEmbeddedWebp(pckPath, entry) : null;
             string? lastError = null;
 
             if (bytes == null || bytes.Length == 0)
             {
                 try
                 {
-                    bytes = await GameThread.RunAsync(
-                        () => ExtractTextureBytes(pckPath, entry),
-                        GameThreadTimeout,
-                        "resource-extract").ConfigureAwait(false);
+                    if (entry.Transform != null)
+                    {
+                        bytes = await GameThread.RunAsync(
+                            () => ExtractDerivedBytes(pckPath, entry, key),
+                            GameThreadTimeout,
+                            "resource-derive").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        bytes = await GameThread.RunAsync(
+                            () => ExtractTextureBytes(pckPath, entry),
+                            GameThreadTimeout,
+                            "resource-extract").ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -164,7 +197,7 @@ internal sealed class ResourceService
             }
 
             var fileInfo = new FileInfo(pckPath);
-            var version = $"v7-{fileInfo.LastWriteTimeUtc.Ticks:x}-{fileInfo.Length:x}";
+            var version = $"v{ManifestFormatVersion}-{RecipeHash.Value}-{fileInfo.LastWriteTimeUtc.Ticks:x}-{fileInfo.Length:x}";
             var cachePath = Path.Combine(GetCacheRoot(), "resources-manifest.json");
             if (File.Exists(cachePath))
             {
@@ -244,7 +277,8 @@ internal sealed class ResourceService
             GeneratedAt = DateTime.UtcNow.ToString("O")
         };
 
-        var keys = new List<string>();
+        var sourceCtex = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sourceDims = new Dictionary<string, (uint Width, uint Height)>(StringComparer.Ordinal);
         foreach (var pair in entries)
         {
             var path = pair.Key;
@@ -254,11 +288,6 @@ internal sealed class ResourceService
             }
 
             var source = path[..^".import".Length];
-            if (IsExcludedSource(source))
-            {
-                continue;
-            }
-
             var importEntry = pair.Value;
             if (importEntry.Size == 0 || importEntry.Size > 1024 * 1024)
             {
@@ -279,12 +308,6 @@ internal sealed class ResourceService
                 continue;
             }
 
-            var key = StripExtension(source);
-            if (string.IsNullOrEmpty(key))
-            {
-                continue;
-            }
-
             uint width = 0;
             uint height = 0;
             if (ctexEntry.Size >= 16)
@@ -298,9 +321,25 @@ internal sealed class ResourceService
                 }
             }
 
+            sourceCtex[source] = ctexPath;
+            if (width > 0 && height > 0)
+            {
+                sourceDims[source] = (width, height);
+            }
+
+            if (IsExcludedSource(source))
+            {
+                continue;
+            }
+
+            var key = StripExtension(source);
+            if (string.IsNullOrEmpty(key))
+            {
+                continue;
+            }
+
             if (!manifest.Entries.ContainsKey(key))
             {
-                keys.Add(key);
                 manifest.Entries[key] = new ManifestEntry
                 {
                     Ctex = ctexPath,
@@ -312,14 +351,97 @@ internal sealed class ResourceService
             }
         }
 
-        var ordered = new Dictionary<string, ManifestEntry>(keys.Count, StringComparer.Ordinal);
+        void AddDerived(string key, RecipeTransform recipe)
+        {
+            if (string.IsNullOrEmpty(recipe.Source) || !sourceCtex.TryGetValue(recipe.Source, out var ctexPath))
+            {
+                Log.Warn($"{LogTag} resource recipe source not found: {key} -> {recipe.Source}");
+                return;
+            }
+
+            if (!entries.TryGetValue(ctexPath, out var ctexEntry) || ctexEntry.Size == 0)
+            {
+                Log.Warn($"{LogTag} resource recipe ctex missing: {key} -> {ctexPath}");
+                return;
+            }
+
+            sourceDims.TryGetValue(recipe.Source, out var dims);
+            ComputeDerivedSize(recipe, dims.Width, dims.Height, out var outWidth, out var outHeight);
+            manifest.Entries[key] = new ManifestEntry
+            {
+                Ctex = ctexPath,
+                Size = (long)ctexEntry.Size,
+                Offset = (long)(fileBase + ctexEntry.Offset),
+                Width = outWidth,
+                Height = outHeight,
+                Transform = recipe
+            };
+        }
+
+        var recipes = Recipes.Value;
+        foreach (var pair in recipes.Icons)
+        {
+            AddDerived("icons/" + pair.Key, pair.Value);
+        }
+
+        foreach (var pair in recipes.CardNative)
+        {
+            AddDerived("card-native/" + pair.Key, pair.Value);
+        }
+
+        var keys = manifest.Entries.Keys.ToList();
         keys.Sort(StringComparer.Ordinal);
+        var ordered = new Dictionary<string, ManifestEntry>(keys.Count, StringComparer.Ordinal);
         foreach (var key in keys)
         {
             ordered[key] = manifest.Entries[key];
         }
+
         manifest.Entries = ordered;
         return manifest;
+    }
+
+    private static void ComputeDerivedSize(RecipeTransform recipe, uint sourceWidth, uint sourceHeight, out uint width, out uint height)
+    {
+        long w = sourceWidth;
+        long h = sourceHeight;
+        if (recipe.Rect is { Length: 4 } rect)
+        {
+            w = Math.Max(0, rect[2]);
+            h = Math.Max(0, rect[3]);
+        }
+
+        if (recipe.Trim)
+        {
+            w = 0;
+            h = 0;
+        }
+
+        if (recipe.Resize is { Length: 2 } resize && resize[0] > 0 && resize[1] > 0)
+        {
+            w = resize[0];
+            h = resize[1];
+        }
+        else if (!recipe.Trim && recipe.Fit is { Length: 2 } fit && fit[0] > 0 && fit[1] > 0 && w > 0 && h > 0)
+        {
+            var scale = Math.Min(fit[0] / (double)w, fit[1] / (double)h);
+            w = Math.Max(1, (long)Math.Round(w * scale, MidpointRounding.AwayFromZero));
+            h = Math.Max(1, (long)Math.Round(h * scale, MidpointRounding.AwayFromZero));
+        }
+        else if (recipe.Trim && recipe.Fit is { Length: 2 } fitBox && fitBox[0] > 0 && fitBox[1] > 0)
+        {
+            w = fitBox[0];
+            h = fitBox[1];
+        }
+
+        if (recipe.Canvas is { Length: 2 } canvas && canvas[0] > 0 && canvas[1] > 0)
+        {
+            w = canvas[0];
+            h = canvas[1];
+        }
+
+        width = (uint)Math.Clamp(w, 0, int.MaxValue);
+        height = (uint)Math.Clamp(h, 0, int.MaxValue);
     }
 
     private static string StripExtension(string path)
@@ -474,6 +596,348 @@ internal sealed class ResourceService
         }
     }
 
+    private static Image DecodeImageFromPck(string pckPath, ManifestEntry entry)
+    {
+        if (entry.Offset <= 0 || entry.Size < 52 || entry.Size > 128L * 1024 * 1024)
+        {
+            throw new InvalidOperationException("Invalid ctex entry bounds.");
+        }
+
+        using var stream = new FileStream(pckPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        stream.Seek(entry.Offset, SeekOrigin.Begin);
+        var raw = new byte[(int)entry.Size];
+        var read = 0;
+        while (read < raw.Length)
+        {
+            var chunk = stream.Read(raw, read, raw.Length - read);
+            if (chunk <= 0)
+            {
+                throw new EndOfStreamException("Unexpected end of PCK while reading ctex.");
+            }
+            read += chunk;
+        }
+
+        if (raw[0] != 'G' || raw[1] != 'S' || raw[2] != 'T' || raw[3] != '2')
+        {
+            throw new InvalidOperationException("Source texture is not a GST2 ctex.");
+        }
+
+        var width = (int)BitConverter.ToUInt32(raw, 8);
+        var height = (int)BitConverter.ToUInt32(raw, 12);
+        var format = BitConverter.ToUInt32(raw, 48);
+        if (width <= 0 || height <= 0)
+        {
+            throw new InvalidOperationException("Source texture has invalid dimensions.");
+        }
+
+        byte[]? webp = null;
+        if (raw.Length >= 60 && raw[56] == 'R' && raw[57] == 'I' && raw[58] == 'F' && raw[59] == 'F')
+        {
+            var length = BitConverter.ToUInt32(raw, 52);
+            if (length > 0 && 56L + length <= raw.Length)
+            {
+                webp = new byte[length];
+                Buffer.BlockCopy(raw, 56, webp, 0, (int)length);
+            }
+        }
+        else if (raw.Length >= 56 && raw[52] == 'R' && raw[53] == 'I' && raw[54] == 'F' && raw[55] == 'F')
+        {
+            var length = Math.Min(raw.Length - 52, 64 * 1024 * 1024);
+            webp = new byte[length];
+            Buffer.BlockCopy(raw, 52, webp, 0, length);
+        }
+
+        if (webp != null)
+        {
+            var image = new Image();
+            var error = image.LoadWebpFromBuffer(webp);
+            if (error != Error.Ok)
+            {
+                image.Dispose();
+                throw new InvalidOperationException($"Failed to decode embedded WebP: {error}");
+            }
+            if (image.GetFormat() != Image.Format.Rgba8)
+            {
+                image.Convert(Image.Format.Rgba8);
+            }
+            return image;
+        }
+
+        if (format is 17 or 19 or 22)
+        {
+            var blocksX = (width + 3) / 4;
+            var blocksY = (height + 3) / 4;
+            var baseSize = format == 17 ? blocksX * blocksY * 8 : blocksX * blocksY * 16;
+            if (raw.Length < 52 + baseSize)
+            {
+                throw new InvalidOperationException("Source texture is truncated.");
+            }
+            var payload = new byte[baseSize];
+            Buffer.BlockCopy(raw, 52, payload, 0, baseSize);
+            var godotFormat = format switch
+            {
+                17 => Image.Format.Dxt1,
+                19 => Image.Format.Dxt5,
+                _ => Image.Format.BptcRgba
+            };
+            var image = Image.CreateFromData(width, height, false, godotFormat, payload);
+            image.Decompress();
+            if (image.GetFormat() != Image.Format.Rgba8)
+            {
+                image.Convert(Image.Format.Rgba8);
+            }
+            return image;
+        }
+
+        throw new InvalidOperationException($"Unsupported ctex format {format}.");
+    }
+
+    private DecodedImage GetDecodedSourceImage(string pckPath, ManifestEntry entry)
+    {
+        var cacheKey = entry.Ctex;
+        lock (_decodedCacheGate)
+        {
+            if (_decodedCache.TryGetValue(cacheKey, out var cached))
+            {
+                TouchDecodedCacheLocked(cacheKey);
+                return cached;
+            }
+        }
+
+        using var image = DecodeImageFromPck(pckPath, entry);
+        var width = image.GetWidth();
+        var height = image.GetHeight();
+        var data = image.GetData();
+        var decoded = new DecodedImage(data, width, height);
+        if (data.LongLength >= 256 * 1024)
+        {
+            lock (_decodedCacheGate)
+            {
+                if (_decodedCache.TryGetValue(cacheKey, out var existing))
+                {
+                    TouchDecodedCacheLocked(cacheKey);
+                    return existing;
+                }
+                _decodedCache[cacheKey] = decoded;
+                _decodedLru.AddLast(cacheKey);
+                _decodedCacheBytes += data.LongLength;
+                while (_decodedCacheBytes > MaxDecodedCacheBytes && _decodedLru.First != null)
+                {
+                    var oldest = _decodedLru.First.Value;
+                    _decodedLru.RemoveFirst();
+                    if (_decodedCache.Remove(oldest, out var removed))
+                    {
+                        _decodedCacheBytes -= removed.Data.LongLength;
+                    }
+                }
+            }
+        }
+        return decoded;
+    }
+
+    private void TouchDecodedCacheLocked(string key)
+    {
+        var node = _decodedLru.Find(key);
+        if (node == null)
+        {
+            _decodedLru.AddLast(key);
+            return;
+        }
+        if (node != _decodedLru.Last)
+        {
+            _decodedLru.Remove(node);
+            _decodedLru.AddLast(node);
+        }
+    }
+
+    private static byte[]? ExtractDerivedBytes(string pckPath, ManifestEntry entry, string key)
+    {
+        var transform = entry.Transform ?? throw new InvalidOperationException("Missing recipe transform.");
+        var source = Instance.GetDecodedSourceImage(pckPath, entry);
+        var data = source.Data;
+        var width = source.Width;
+        var height = source.Height;
+
+        if (transform.Rect is { Length: 4 } rect)
+        {
+            var x = Math.Clamp(rect[0], 0, width);
+            var y = Math.Clamp(rect[1], 0, height);
+            var w = Math.Clamp(rect[2], 0, width - x);
+            var h = Math.Clamp(rect[3], 0, height - y);
+            if (w <= 0 || h <= 0)
+            {
+                return null;
+            }
+            data = CropRgba(data, width, height, x, y, w, h);
+            width = w;
+            height = h;
+        }
+
+        if (transform.Trim)
+        {
+            if (!TryFindTrimBounds(data, width, height, 8, out var bx, out var by, out var bw, out var bh))
+            {
+                return null;
+            }
+            if (bx != 0 || by != 0 || bw != width || bh != height)
+            {
+                data = CropRgba(data, width, height, bx, by, bw, bh);
+                width = bw;
+                height = bh;
+            }
+        }
+
+        if (transform.Pad > 0)
+        {
+            data = PadRgba(data, width, height, transform.Pad, out width, out height);
+        }
+
+        if (transform.Recolor is { Length: 9 } recolor)
+        {
+            if (ReferenceEquals(data, source.Data))
+            {
+                data = (byte[])data.Clone();
+            }
+            RecolorRgba(data, recolor);
+        }
+
+        if (transform.Resize is { Length: 2 } resize && resize[0] > 0 && resize[1] > 0)
+        {
+            if (resize[0] != width || resize[1] != height)
+            {
+                (data, width, height) = ResizeRgba(data, width, height, resize[0], resize[1]);
+            }
+        }
+
+        if (transform.Fit is { Length: 2 } fit && fit[0] > 0 && fit[1] > 0)
+        {
+            var scale = Math.Min(fit[0] / (double)width, fit[1] / (double)height);
+            var nw = Math.Max(1, (int)Math.Round(width * scale));
+            var nh = Math.Max(1, (int)Math.Round(height * scale));
+            if (nw != width || nh != height)
+            {
+                (data, width, height) = ResizeRgba(data, width, height, nw, nh);
+            }
+        }
+
+        if (transform.Canvas is { Length: 2 } canvas && canvas[0] > 0 && canvas[1] > 0)
+        {
+            data = CanvasRgba(data, width, height, canvas[0], canvas[1], out width, out height);
+        }
+
+        using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, data);
+        var cardNative = key.StartsWith("card-native/", StringComparison.Ordinal);
+        var lossy = cardNative || Math.Max(width, height) > 128;
+        return image.SaveWebpToBuffer(lossy, cardNative ? 0.92f : 0.82f);
+    }
+
+    private static byte[] CropRgba(byte[] data, int width, int height, int x, int y, int w, int h)
+    {
+        var result = new byte[w * h * 4];
+        var rowBytes = w * 4;
+        for (var row = 0; row < h; row++)
+        {
+            Buffer.BlockCopy(data, ((y + row) * width + x) * 4, result, row * rowBytes, rowBytes);
+        }
+        return result;
+    }
+
+    private static bool TryFindTrimBounds(byte[] data, int width, int height, int threshold, out int x, out int y, out int w, out int h)
+    {
+        var minX = width;
+        var minY = height;
+        var maxX = -1;
+        var maxY = -1;
+        for (var yy = 0; yy < height; yy++)
+        {
+            var rowBase = yy * width * 4;
+            for (var xx = 0; xx < width; xx++)
+            {
+                if (data[rowBase + xx * 4 + 3] > threshold)
+                {
+                    if (xx < minX) minX = xx;
+                    if (xx > maxX) maxX = xx;
+                    if (yy < minY) minY = yy;
+                    if (yy > maxY) maxY = yy;
+                }
+            }
+        }
+
+        if (maxX < minX)
+        {
+            x = y = w = h = 0;
+            return false;
+        }
+
+        x = minX;
+        y = minY;
+        w = maxX - minX + 1;
+        h = maxY - minY + 1;
+        return true;
+    }
+
+    private static byte[] PadRgba(byte[] data, int width, int height, int pad, out int outWidth, out int outHeight)
+    {
+        outWidth = width + pad * 2;
+        outHeight = height + pad * 2;
+        var result = new byte[outWidth * outHeight * 4];
+        var rowBytes = width * 4;
+        for (var row = 0; row < height; row++)
+        {
+            Buffer.BlockCopy(data, row * rowBytes, result, ((row + pad) * outWidth + pad) * 4, rowBytes);
+        }
+        return result;
+    }
+
+    private static void RecolorRgba(byte[] data, float[] matrix)
+    {
+        for (var i = 0; i < data.Length; i += 4)
+        {
+            var r = data[i] / 255.0;
+            var g = data[i + 1] / 255.0;
+            var b = data[i + 2] / 255.0;
+            for (var c = 0; c < 3; c++)
+            {
+                var v = matrix[c * 3] * r + matrix[c * 3 + 1] * g + matrix[c * 3 + 2] * b;
+                if (v < 0) v = 0;
+                else if (v > 1) v = 1;
+                data[i + c] = (byte)(v * 255.0 + 0.5);
+            }
+        }
+    }
+
+    private static (byte[] Data, int Width, int Height) ResizeRgba(byte[] data, int width, int height, int newWidth, int newHeight)
+    {
+        using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, data);
+        image.Resize(newWidth, newHeight, Image.Interpolation.Lanczos);
+        return (image.GetData(), image.GetWidth(), image.GetHeight());
+    }
+
+    private static byte[] CanvasRgba(byte[] data, int width, int height, int canvasWidth, int canvasHeight, out int outWidth, out int outHeight)
+    {
+        outWidth = canvasWidth;
+        outHeight = canvasHeight;
+        var result = new byte[canvasWidth * canvasHeight * 4];
+        var ox = (canvasWidth - width) / 2;
+        var oy = (canvasHeight - height) / 2;
+        var srcX0 = ox < 0 ? -ox : 0;
+        var srcY0 = oy < 0 ? -oy : 0;
+        var dstX0 = ox < 0 ? 0 : ox;
+        var dstY0 = oy < 0 ? 0 : oy;
+        var copyW = Math.Min(width - srcX0, canvasWidth - dstX0);
+        var copyH = Math.Min(height - srcY0, canvasHeight - dstY0);
+        if (copyW <= 0 || copyH <= 0)
+        {
+            return result;
+        }
+        var copyBytes = copyW * 4;
+        for (var row = 0; row < copyH; row++)
+        {
+            Buffer.BlockCopy(data, ((srcY0 + row) * width + srcX0) * 4, result, ((dstY0 + row) * canvasWidth + dstX0) * 4, copyBytes);
+        }
+        return result;
+    }
+
     private string GetCacheRoot()
     {
         if (_cacheRoot != null)
@@ -603,6 +1067,34 @@ internal sealed class ResourceService
         public Dictionary<string, ManifestEntry> Entries { get; set; } = new(StringComparer.Ordinal);
     }
 
+    private sealed record DecodedImage(byte[] Data, int Width, int Height);
+
+    private sealed class RecipeDocument
+    {
+        public int Version { get; set; }
+        public Dictionary<string, RecipeTransform> Icons { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, RecipeTransform> CardNative { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class RecipeTransform
+    {
+        public string Source { get; set; } = string.Empty;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Rect { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Trim { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Pad { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Resize { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Fit { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Canvas { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float[]? Recolor { get; set; }
+    }
+
     private sealed class ManifestEntry
     {
         public string Ctex { get; set; } = string.Empty;
@@ -612,6 +1104,8 @@ internal sealed class ResourceService
         public uint Width { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public uint Height { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public RecipeTransform? Transform { get; set; }
     }
 
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()

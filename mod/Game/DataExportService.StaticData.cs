@@ -6,6 +6,7 @@ internal static partial class DataExportService
 {
     private const string HoverTipsResource = "Sts2Remote.Data.hover-tips.json";
     private const string AssetsResource = "Sts2Remote.Data.assets.json";
+    private const string ResourceRecipesResource = "Sts2Remote.Data.resource-recipes.json";
 
     private static object ExportHoverTips()
     {
@@ -24,7 +25,25 @@ internal static partial class DataExportService
     {
         using var stream = OpenEmbeddedResource(AssetsResource);
         using var document = JsonDocument.Parse(stream);
-        return document.RootElement.Clone();
+        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            result[property.Name] = property.Value.Clone();
+        }
+
+        var resourceFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        using var recipesStream = OpenEmbeddedResource(ResourceRecipesResource);
+        using var recipesDocument = JsonDocument.Parse(recipesStream);
+        if (recipesDocument.RootElement.TryGetProperty("icons", out var icons) && icons.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in icons.EnumerateObject())
+            {
+                resourceFiles[property.Name] = "api/resources/asset?key=" + Uri.EscapeDataString("icons/" + property.Name);
+            }
+        }
+
+        result["resource_files"] = resourceFiles;
+        return result;
     }
 
     private static Stream OpenEmbeddedResource(string name)
