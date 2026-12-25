@@ -40,6 +40,8 @@
 | GET | `/save?path=<json.path>` | 读取当前 `current_run.save` 的指定路径；`path` 可重复。支持 `user://` 路径转换。 |
 | GET | `/events/stream` | SSE 事件流，见下文。 |
 
+地图对象 `map` 除 `nodes`/`available_nodes`/坐标外，还包含 `traveled_color`、`untraveled_color`、`bg_color`（当前幕 `ActModel` 的地图配色）与 `visited_path`（已走节点坐标序列），供网页端按游戏原版 `map_dot` 点阵绘制连线并区分已走/未走路径。
+
 动作描述符字段：`name`、`requires_target`、`requires_index`、`requires_coordinates`、`requires_tool`。调用 `POST /action` 前应读取 `/actions` 或 `/snapshot` 的 `actions`，只执行当前屏幕声明为可用的动作。
 
 ## 动作接口

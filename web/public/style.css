@@ -1051,23 +1051,30 @@ button.danger { border-color: var(--red); color: var(--red); }
   margin: auto;
   position: relative;
 }
-/* 节点之间的连线画在格子下面，不挡点击 */
+/* 节点之间的连线：原版 NMapScreen.CreatePath 的 map_dot 点阵，画在格子下面，不挡点击 */
 .map-edges {
   position: absolute;
-  top: 0; left: 0;
+  inset: 0;
   pointer-events: none;
   z-index: 0;
   overflow: visible;
+  --map-edge-traveled: #a78a67;
+  --map-edge-untraveled: #877256;
 }
-.map-edges path {
-  fill: none;
-  stroke: rgba(255,255,255,.2);
-  stroke-width: 1.4;
-  stroke-linecap: butt;
-  stroke-dasharray: 5 5;
+/* 点图本身是白色 alpha 短划，用 mask 染成当前幕的连线色；尺寸对应 JS 的 MAP_EDGE_DOT_SIZE */
+.map-edge-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: var(--map-edge-untraveled);
+  -webkit-mask: var(--icon-map-dot, url('icons/blitz/map_dot.png')) center / contain no-repeat;
+  mask: var(--icon-map-dot, url('icons/blitz/map_dot.png')) center / contain no-repeat;
+  pointer-events: none;
 }
-.map-edges path.hot { stroke: var(--green); stroke-opacity: .6; stroke-width: 1.6; }
-.map-edges path.next { stroke: var(--green); stroke-opacity: .32; stroke-dasharray: 3 4; }
+.map-edge-dot.traveled {
+  background-color: var(--map-edge-traveled);
+  opacity: .92;
+}
 .map-cell {
   display: flex; align-items: center; justify-content: center;
   border-radius: 8px;

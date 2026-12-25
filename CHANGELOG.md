@@ -16,6 +16,7 @@
 
 ### 修复
 
+- 地图连线还原游戏原版点阵：网页地图改用 `NMapScreen.CreatePath` 同款 `map_dot` 贴图沿节点连线等距盖点（按 50% 缩放，位置/角度/翻转确定性抖动），不再画规整 SVG 虚线，也移除了绿色可选路径高亮（只保留可选节点呼吸）；Mod `map` 新增 `traveled_color`、`untraveled_color`、`bg_color`、`visited_path`，已走路径在深色网页界面用同幕 `bg_color` 提亮区分，未走路径沿用 `untraveled_color`。
 - 恢复选目标手牌的实际伤害预览：`/state` 与 `/state?view=compact` 的 `combat.hand[].vs` 重新返回逐敌人预览（`{enemy, per_hit, hits, damage, after_block, kills}`），数值由游戏 `UpdateDynamicVarPreview` 计算并计入力量、虚弱、目标易伤、格挡与击杀判断；网页端 `agentHandCardFor` 兼容 `index`/`combat_card_id` 与旧 `i`/`cid` 两种手牌键，选中需要目标的手牌后敌人血条右侧重新显示 `-实际掉血`。
 - 修复网页端主菜单点击「继续游戏 / 继续当前局」绕过快速读档流程、不触发任何过场的问题：`act()` 收到 `continue_run` 时改走 `quickLoad()`，与设置里的「快速读档」和暂停菜单「快速 SL」一致，都会先按角色专用过渡图渐黑再淡出。
 - 网页端启动遮罩与读档转场改为游戏风格的黑屏淡入淡出：启动遮罩改为纯黑无文案，揭幕时以 0.8 秒 `cubic-bezier(.32,0,.67,0)` 淡出（`theme-color` 与首屏底色同步改黑）；新增通用全屏黑幕 `#screenFade`，快速读档/继续当前局先 0.8 秒线性渐黑并禁止点击，黑幕下执行读档、等待新状态并完成画面与首屏图片加载，再按游戏 `FadeIn` 节奏 0.8 秒淡出，失败时自动淡出恢复界面。

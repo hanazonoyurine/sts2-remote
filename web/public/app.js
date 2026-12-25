@@ -213,6 +213,7 @@ function loadAssetManifest(data) {
     root.style.setProperty('--icon-map-circle-4', `url("${iconUrl('map_circle_4')}")`);
     root.style.setProperty('--icon-melody-glow', `url("${iconUrl('melody_glow')}")`);
     root.style.setProperty('--icon-pile-count', `url("${iconUrl('icon_pile_count')}")`);
+    root.style.setProperty('--icon-map-dot', `url("${iconUrl('icons/blitz/map_dot.png')}")`);
   }
 }
 
@@ -4250,7 +4251,7 @@ function render() {
   }
   // 整块 app 也改为增量合并：相同节点原地更新、<img> 不重建，避免状态刷新时图标重新解码闪烁。
   // 地图连线 SVG 是 afterRender 动态插入的，先移除再合并，避免和模板里的节点错位。
-  app.querySelectorAll('svg.map-edges').forEach((n) => n.remove());
+  app.querySelectorAll('.map-edges').forEach((n) => n.remove());
   lastHtml = html;
   hideHoverTip();
   morphInnerHtml(app, html);
@@ -6979,8 +6980,49 @@ function scrollMapToCurrent(mapEl) {
   wrap.scrollLeft = 0;
 }
 
-/* 地图连线：nodes[].children 给了后继节点坐标，用 SVG 画出来，
-   否则光看格子看不出哪个节点能通到哪。 */
+/* 地图连线：还原游戏 NMapScreen.CreatePath 的点阵墨迹。
+   游戏里沿节点中心连线每 22 设计像素盖一个 16×16 的 map_dot 贴图（位置随机 ±3px、角度高斯抖动
+   σ=0.1rad、随机水平翻转），未走路径用当前幕 MapUntraveledColor，已走路径用 MapTraveledColor。
+   网页节点图标统一按原图 50% 显示，这里的点距/贴图/抖动也按 0.5 缩放；抖动使用固定哈希而不是
+   Math.random，避免状态刷新重画时整张地图的点阵乱跳。 */
+const MAP_EDGE_SCALE = 0.5;
+const MAP_EDGE_DOT_SPACING = 22 * MAP_EDGE_SCALE;
+const MAP_EDGE_DOT_SIZE = 16 * MAP_EDGE_SCALE;
+const MAP_EDGE_DOT_JITTER = 3 * MAP_EDGE_SCALE;
+const MAP_EDGE_ANGLE_SIGMA = 0.1;
+const MAP_ACT_EDGE_COLORS = {
+  '密林': { traveled: '#a78a67', untraveled: '#877256' },
+  '暗港': { traveled: '#9f95a5', untraveled: '#534a62' },
+  '巢穴': { traveled: '#9b9562', untraveled: '#6e7750' },
+  '荣耀': { traveled: '#819a97', untraveled: '#60717c' },
+};
+
+function mapEdgeRand(seed, salt) {
+  let h = (seed ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function mapEdgeGaussian(seed, salt) {
+  const u1 = Math.max(1e-9, mapEdgeRand(seed, salt));
+  const u2 = mapEdgeRand(seed, salt + 1);
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return Math.max(-3, Math.min(3, z));
+}
+
+function mapEdgeColors(map) {
+  const act = (map && map.act_name) || (state && state.run ? actName(state.run) : '');
+  const fallback = MAP_ACT_EDGE_COLORS[act] || { traveled: '#a78a67', untraveled: '#877256' };
+  const asHex = (value, fb) => (/^#[0-9a-f]{6}$/i.test(String(value || '')) ? value : fb);
+  return {
+    // 游戏羊皮纸底上「已走」是深色墨线；网页深色底上改用同幕的 MapBgColor（同色系、更醒目），
+    // 未走路径保留原 MapUntraveledColor，保持「已走清晰、未走淡化」的层次。
+    traveled: asHex(map && map.bg_color, fallback.traveled),
+    untraveled: asHex(map && map.untraveled_color, fallback.untraveled),
+  };
+}
+
 function drawMapEdges(mapEl, map, prefix) {
   if (!mapEl) return;
 
@@ -7003,7 +7045,7 @@ function drawMapEdges(mapEl, map, prefix) {
     });
   }
 
-  const stale = mapEl.querySelector('svg.map-edges');
+  const stale = mapEl.querySelector('.map-edges');
   if (stale) stale.remove();
 
   map = map || {};
@@ -7011,44 +7053,69 @@ function drawMapEdges(mapEl, map, prefix) {
   if (!nodes.length) return;
 
   const cells = new Map();
+  const nodeByPos = new Map();
   mapEl.querySelectorAll('.map-node[data-row]').forEach((el) => {
     cells.set(el.dataset.row + ':' + el.dataset.col, el);
   });
-  const hot = new Set((map.available_nodes || []).map((n) => n.row + ':' + n.col));
+  nodes.forEach((n) => nodeByPos.set(`${n.row}:${n.col}`, n));
 
-  const W = mapEl.scrollWidth;
-  const H = mapEl.scrollHeight;
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'map-edges');
-  svg.setAttribute('width', W);
-  svg.setAttribute('height', H);
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  const visitedPath = Array.isArray(map.visited_path) ? map.visited_path : [];
+  const traveledEdges = new Set();
+  for (let i = 0; i < visitedPath.length - 1; i++) {
+    const a = visitedPath[i], b = visitedPath[i + 1];
+    if (!a || !b) continue;
+    traveledEdges.add(`${a.row}:${a.col}>${b.row}:${b.col}`);
+  }
+  const colors = mapEdgeColors(map);
 
   const geo = (el) => ({
     x: el.offsetLeft + el.offsetWidth / 2,
     y: el.offsetTop + el.offsetHeight / 2,
   });
+  const half = MAP_EDGE_DOT_SIZE / 2;
+  const dots = [];
 
   nodes.forEach((n) => {
-    const from = cells.get(n.row + ':' + n.col);
+    const from = cells.get(`${n.row}:${n.col}`);
     if (!from) return;
     const a = geo(from);
     (n.children || []).forEach((c) => {
-      const to = cells.get(c.row + ':' + c.col);
+      const to = cells.get(`${c.row}:${c.col}`);
       if (!to) return;
       const b = geo(to);
-      // 节点中点连中点；线画在节点下面，穿过图标中心。
-      const d = `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-      const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d);
-      if (hot.has(c.row + ':' + c.col)) p.setAttribute('class', 'hot');
-      else if (hot.has(n.row + ':' + n.col)) p.setAttribute('class', 'next');
-      svg.appendChild(p);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (!(dist > 0)) return;
+      const ux = dx / dist, uy = dy / dist;
+      const baseAngle = Math.atan2(dy, dx) + Math.PI / 2;
+      const edgeKey = `${n.row}:${n.col}>${c.row}:${c.col}`;
+      const childNode = nodeByPos.get(`${c.row}:${c.col}`);
+      const traveled = traveledEdges.has(edgeKey)
+        || (!visitedPath.length && !!(n.visited && childNode && childNode.visited));
+      const edgeSeed = (((Number(n.row) || 0) * 131 + (Number(n.col) || 0) * 17) * 31
+        + ((Number(c.row) || 0) * 619 + (Number(c.col) || 0) * 7919)) >>> 0;
+      // 原版：num3 = (int)(距离 / 22) + 1，i = 1 .. num3-1，等距盖点。
+      const count = Math.floor(dist / MAP_EDGE_DOT_SPACING) + 1;
+      for (let i = 1; i < count; i++) {
+        const jx = (mapEdgeRand(edgeSeed, i * 7 + 1) * 2 - 1) * MAP_EDGE_DOT_JITTER;
+        const jy = (mapEdgeRand(edgeSeed, i * 7 + 2) * 2 - 1) * MAP_EDGE_DOT_JITTER;
+        const x = a.x + ux * (i * MAP_EDGE_DOT_SPACING) + jx;
+        const y = a.y + uy * (i * MAP_EDGE_DOT_SPACING) + jy;
+        const rot = baseAngle + mapEdgeGaussian(edgeSeed, i * 7 + 3) * MAP_EDGE_ANGLE_SIGMA;
+        const flip = mapEdgeRand(edgeSeed, i * 7 + 6) < 0.5 ? -1 : 1;
+        const deg = (rot * 180 / Math.PI).toFixed(2);
+        dots.push(`<span class="map-edge-dot${traveled ? ' traveled' : ''}" style="left:${(x - half).toFixed(2)}px;top:${(y - half).toFixed(2)}px;transform:rotate(${deg}deg) scaleX(${flip})"></span>`);
+      }
     });
   });
 
-  mapEl.insertBefore(svg, mapEl.firstChild);
+  const edges = document.createElement('div');
+  edges.className = 'map-edges';
+  edges.setAttribute('aria-hidden', 'true');
+  edges.style.setProperty('--map-edge-traveled', colors.traveled);
+  edges.style.setProperty('--map-edge-untraveled', colors.untraveled);
+  edges.innerHTML = dots.join('');
+  mapEl.insertBefore(edges, mapEl.firstChild);
 
   // 进入地图（主界面重绘或地图弹层打开）时，把当前房间滚动到视野中间。
   // 只挪 .map-wrap 自己的滚动位置，不让整页跟着跳（scrollIntoView 会连带外层一起滚）。
