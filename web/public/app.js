@@ -126,7 +126,7 @@ let powerMetaIndex = null;    // /data/powers 的元数据：id -> 能力（含 
 let powerMetaPromise = null;
 
 async function fetchDataCollection(path) {
-  const res = await apiFetch(path);
+  const res = await apiFetch(path, { cache: 'no-cache' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const body = await res.json();
   if (!body || !body.ok) throw new Error((body && body.error && body.error.message) || 'data 返回失败');
@@ -178,7 +178,8 @@ function normalizeIconKey(path) {
   return s.toLowerCase();
 }
 
-const BLANK_ICON = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+const BLANK_ICON = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const ASSET_MANIFEST_CACHE_KEY = 'sts2.assetManifest.v1';
 
 function iconUrl(path) {
   if (!path) return '';
@@ -214,13 +215,39 @@ function loadAssetManifest(data) {
   }
 }
 
-async function loadStaticData() {
-  const [relicData, potionData, hoverData, ancientData, assetData] = await Promise.all([
+function loadCachedAssetManifest() {
+  try {
+    const raw = localStorage.getItem(ASSET_MANIFEST_CACHE_KEY);
+    if (!raw) return false;
+    const cached = JSON.parse(raw);
+    const data = cached && cached.data;
+    if (!data || typeof data !== 'object') return false;
+    loadAssetManifest(data);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function saveAssetManifestCache(data) {
+  try {
+    localStorage.setItem(ASSET_MANIFEST_CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
+  } catch (e) { /* 隐私模式或配额不足时忽略 */ }
+}
+
+function applyAssetData(data) {
+  if (!data || typeof data !== 'object') return;
+  loadAssetManifest(data);
+  saveAssetManifestCache(data);
+  if (state) render();
+}
+
+async function loadStaticData(assetReady) {
+  const [relicData, potionData, hoverData, ancientData] = await Promise.all([
     fetchDataCollection('data/relic-values').catch((e) => { console.warn('[data] relic-values 加载失败', e); return null; }),
     fetchDataCollection('data/potion-values').catch((e) => { console.warn('[data] potion-values 加载失败', e); return null; }),
     fetchDataCollection('data/hover-tips').catch((e) => { console.warn('[data] hover-tips 加载失败', e); return null; }),
     fetchDataCollection('data/ancient-dialogues').catch((e) => { console.warn('[data] ancient-dialogues 加载失败', e); return null; }),
-    fetchDataCollection('data/assets').catch((e) => { console.warn('[data] assets 加载失败', e); return null; }),
   ]);
   if (relicData && typeof relicData === 'object') {
     RELIC_VALUES = Object.assign(Object.create(null), relicData.values || {});
@@ -238,9 +265,7 @@ async function loadStaticData() {
   if (ancientData && typeof ancientData === 'object') {
     ancientDialogueData = ancientData;
   }
-  if (assetData) {
-    loadAssetManifest(assetData);
-  }
+  if (assetReady) await assetReady.catch(() => null);
   if (state) render();
 }
 
@@ -8698,12 +8723,18 @@ async function refreshDirect(force) {
   document.body.classList.toggle('mobile-ui', mobileUiMode());
   markEntry();
   if (originalArtEnabled()) ensureOriginalArt();
+  // 先用上次缓存的图标清单垫上，避免等 /data/assets 回来前先渲染占位块；
+  // 清单请求与游戏状态、本地化并行发出，回来后立即替换并重绘。
+  loadCachedAssetManifest();
+  const assetReady = fetchDataCollection('data/assets')
+    .then((data) => { applyAssetData(data); return data; })
+    .catch((e) => { console.warn('[data] assets 加载失败', e); return null; });
   const localeReady = loadLocale();
   if (!game) await refreshGame();
   // 游戏未启动/Mod 未就绪时先直接显示离线页，不要把整个启动流程卡在会超时的 /api/state、/api/data 上
   if (!(game && game.running && game.api_ready)) {
     bootStatePending = false;
-    loadAssetManifest({});
+    if (!ASSET_MANIFEST) loadAssetManifest({});
     render();
     refreshDirect(false);
     await localeReady;
@@ -8713,7 +8744,7 @@ async function refreshDirect(force) {
     return;
   }
   await localeReady;
-  await Promise.all([loadStaticData(), loadPowerMeta(), loadCardMeta()]);
+  await Promise.all([loadStaticData(assetReady), loadPowerMeta(), loadCardMeta()]);
   await refreshDirect(false);
   loadCardEnergyColors();
   await refreshState();

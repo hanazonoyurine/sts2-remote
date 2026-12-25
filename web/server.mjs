@@ -133,6 +133,7 @@ function proxy(req, res, urlPath) {
       accept: req.headers.accept || '*/*',
       host: `${BACKEND.host}:${BACKEND.port}`,
     };
+    if (req.headers['if-none-match']) headers['if-none-match'] = req.headers['if-none-match'];
     if (payload.length) headers['content-length'] = String(payload.length);
 
     const up = http.request(
@@ -143,6 +144,7 @@ function proxy(req, res, urlPath) {
         };
         if (upRes.headers['cache-control']) outHeaders['cache-control'] = upRes.headers['cache-control'];
         else outHeaders['cache-control'] = 'no-store';
+        if (upRes.headers['etag']) outHeaders['etag'] = upRes.headers['etag'];
         if (upRes.headers['x-sts2-cache']) outHeaders['x-sts2-cache'] = upRes.headers['x-sts2-cache'];
         if (upRes.headers['allow']) outHeaders['allow'] = upRes.headers['allow'];
         res.writeHead(upRes.statusCode || 502, outHeaders);
