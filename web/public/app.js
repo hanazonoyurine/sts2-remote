@@ -2286,34 +2286,86 @@ async function waitForState(predicate, timeoutMs, label) {
   throw new Error('等待' + label + '超时（当前界面 ' + lastScreen + (lastError ? '，' + lastError : '') + '）');
 }
 
+const SCREEN_FADE_MS = 800;
+let screenFadeCleanupTimer = null;
+
+function screenFadeActive() {
+  const el = document.getElementById('screenFade');
+  return !!el && !el.hidden && el.classList.contains('fade-in-black');
+}
+
+function screenFadeToBlack() {
+  const el = document.getElementById('screenFade');
+  if (!el) return Promise.resolve();
+  if (screenFadeCleanupTimer) {
+    clearTimeout(screenFadeCleanupTimer);
+    screenFadeCleanupTimer = null;
+  }
+  el.classList.remove('fade-in-black', 'fade-out-black');
+  el.hidden = false;
+  // 先固定在完全透明，强制一帧后再按游戏读档的节奏线性渐黑
+  el.style.transition = 'none';
+  el.style.opacity = '0';
+  void el.offsetWidth;
+  el.style.transition = '';
+  el.style.opacity = '';
+  el.classList.add('fade-in-black');
+  return sleepMs(SCREEN_FADE_MS);
+}
+
+function screenFadeFromBlack() {
+  const el = document.getElementById('screenFade');
+  if (!el || el.hidden) return;
+  if (!el.classList.contains('fade-in-black') && !el.classList.contains('fade-out-black')) return;
+  // 从当前全黑状态按游戏 FadeIn 的曲线（0.8s Cubic Ease In）淡出
+  el.classList.remove('fade-in-black');
+  el.classList.add('fade-out-black');
+  if (screenFadeCleanupTimer) clearTimeout(screenFadeCleanupTimer);
+  screenFadeCleanupTimer = setTimeout(() => {
+    screenFadeCleanupTimer = null;
+    el.hidden = true;
+    el.classList.remove('fade-out-black');
+  }, SCREEN_FADE_MS + 80);
+}
+
 /* 快速读档：局内直接调用 Mod 的 quick_sl 动作（重读当前对局存档并原地恢复对局，和暂停菜单的
-   「快速 SL」按钮同一套流程）；主菜单没有对局可重读，仍走 continue_run 继续当前存档。 */
+   「快速 SL」按钮同一套流程）；主菜单没有对局可重读，仍走 continue_run 继续当前存档。
+   转场与游戏读档一致：先渐黑 0.8s，黑幕下读档并渲染新画面，再淡出 0.8s。 */
 async function quickLoad() {
   if (quickLoadBusy || busy) return;
   quickLoadBusy = true;
   busy = true;
   document.body.style.cursor = 'progress';
   renderGameBar();
+  let fadeStarted = false;
   try {
     let st = await getState();
     state = st;
 
+    let actionPayload;
     if (st.screen === 'MAIN_MENU') {
       if (!hasAction(st, 'continue_run')) {
         throw new Error('主菜单没有可继续的存档');
       }
-      const resumed = await postAction({ action: 'continue_run' });
-      pushLog('continue_run → ' + (resumed.status || 'ok'), 'ok');
+      actionPayload = { action: 'continue_run' };
     } else {
       if (!hasAction(st, 'quick_sl')) {
         throw new Error('当前界面不能快速 SL（需在单人局内）');
       }
-      const r = await postAction({ action: 'quick_sl' });
-      pushLog('quick_sl → ' + (r.status || 'ok'), 'ok');
+      actionPayload = { action: 'quick_sl' };
     }
-    await waitForState((s) => !!s.run && s.screen !== 'MAIN_MENU' && s.screen !== 'UNKNOWN', 25000, '读档进入对局');
-    pushLog('快速读档完成', 'ok');
+
+    fadeStarted = true;
+    await screenFadeToBlack();
+    const r = await postAction(actionPayload);
+    pushLog(actionPayload.action + ' → ' + (r.status || 'ok'), 'ok');
+    const loaded = await waitForState((s) => !!s.run && s.screen !== 'MAIN_MENU' && s.screen !== 'UNKNOWN', 25000, '读档进入对局');
+    state = loaded;
+    cacheMap();
     settingsOpen = false;
+    // 黑幕下先把新画面渲染好，避免揭幕时文字和图标再跳出来
+    render();
+    pushLog('快速读档完成', 'ok');
   } catch (e) {
     pushLog('快速读档失败：' + (e.message || e), 'err');
   } finally {
@@ -2321,7 +2373,13 @@ async function quickLoad() {
     busy = false;
     document.body.style.cursor = '';
     pendingCard = null;
+    const keepFadeUntilReady = fadeStarted && screenFadeActive();
     await refreshState();
+    if (keepFadeUntilReady) {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await waitBootImages(1200);
+    }
+    if (fadeStarted) screenFadeFromBlack();
     scheduleFallback();
   }
 }
@@ -8811,7 +8869,9 @@ async function waitBootImages(maxMs = 1600) {
 
 function revealBoot() {
   const splash = document.getElementById('bootSplash');
-  if (splash) splash.remove();
+  if (!splash || splash.classList.contains('hide')) return;
+  splash.classList.add('hide');
+  setTimeout(() => splash.remove(), 900);
 }
 
 (async () => {

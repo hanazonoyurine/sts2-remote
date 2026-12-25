@@ -3595,3 +3595,17 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     transform-origin: calc(178.2 * var(--u)) calc(33 * var(--u));
   }
 }
+
+/* 全屏黑幕转场：快速读档时先渐黑，加载完成后再按游戏 FadeIn 的节奏淡出 */
+.screen-fade {
+  position: fixed; inset: 0; z-index: 9998;
+  background: #000; opacity: 0; pointer-events: none;
+}
+.screen-fade.fade-in-black {
+  opacity: 1; pointer-events: auto;
+  transition: opacity .8s linear;
+}
+.screen-fade.fade-out-black {
+  opacity: 0; pointer-events: none;
+  transition: opacity .8s cubic-bezier(.32, 0, .67, 0);
+}
