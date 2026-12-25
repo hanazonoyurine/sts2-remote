@@ -20,6 +20,7 @@ public static class ModEntry
             RegisterLifecycleHooks();
             GameThread.Capture();
             BackButtonFocusFixFeature.Initialize();
+            TransitionSignal.Initialize();
             QuickReloadFeature.Initialize();
             WindowVisibilityService.StartHotkeyListener();
 

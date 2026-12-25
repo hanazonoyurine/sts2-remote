@@ -66,7 +66,7 @@ internal static partial class ActionService
             : ActionOutcome.Pending("Returned to main menu but the screen is still transitioning.");
     }
 
-    private static async Task<ActionOutcome> ExecuteQuickSlAsync()
+    private static async Task<ActionOutcome> ExecuteQuickSlAsync(ActionRequest request)
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         var runState = RunManager.Instance?.DebugOnlyGetState();
@@ -99,6 +99,11 @@ internal static partial class ActionService
                 action = "quick_sl",
                 screen = GameStateReader.ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen())
             });
+        }
+
+        if (request.WaitSettled == false)
+        {
+            return ActionOutcome.Completed();
         }
 
         var settled = await WaitForConditionAsync(() =>

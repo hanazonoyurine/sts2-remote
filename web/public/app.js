@@ -2543,14 +2543,128 @@ function screenFadeFromBlack() {
 
 /* 快速读档：局内直接调用 Mod 的 quick_sl 动作（重读当前对局存档并原地恢复对局，和暂停菜单的
    「快速 SL」按钮同一套流程）；主菜单没有对局可重读，仍走 continue_run 继续当前存档。
-   转场与游戏读档一致：先渐黑 0.8s，黑幕下读档并渲染新画面，再淡出 0.8s。 */
+   转场与游戏读档一致：先渐黑 0.8s，黑幕下读档并渲染新画面，再淡出 0.8s。
+   优化：点击后立即发动作，与 0.8s 角色渐黑重叠；不等待 Mod 动作把游戏自己的 FadeOut/FadeIn
+   和稳定判定全部等完，只等 /state 的 fade_in_seq 变化（游戏 LoadRun 完成、开始 FadeIn 的时刻）
+   就立即渲染并淡出。 */
+function isReloadSceneReady(s) {
+  if (!s || !s.run) return false;
+  if (!s.screen || s.screen === 'UNKNOWN' || s.screen === 'MAIN_MENU') return false;
+  if (s.screen === 'COMBAT' && !s.combat) return false;
+  return true;
+}
+
+function isReloadReadyState(s, baseFadeSeq) {
+  if (!isReloadSceneReady(s)) return false;
+  return typeof s.fade_in_seq === 'number' && s.fade_in_seq !== baseFadeSeq;
+}
+
+let reloadSyncGen = 0;
+
+async function fetchCompactState() {
+  const r = await apiFetch('state?view=compact');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error && j.error.message || 'state 返回失败');
+  const data = j.data;
+  // compact 视图没有完整状态里的 view 别名，补齐一份以兼容 render/agent 相关读取
+  if (data && !data.view) data.view = Object.assign({}, data);
+  return data;
+}
+
+function reloadStateKey(s) {
+  const combat = s && s.combat;
+  const hand = combat && Array.isArray(combat.hand) ? combat.hand : null;
+  const cardIds = hand ? hand.map((c) => c && (c.combat_card_id || c.id || c.name || '')).join(',') : '';
+  return [
+    s && s.screen,
+    s && s.turn,
+    hand ? hand.length : -1,
+    cardIds,
+    combat && combat.action_readiness ? combat.action_readiness.can_use_combat_actions : '',
+    combat && combat.player ? combat.player.energy : '',
+    s && s.run ? s.run.current_hp : '',
+  ].join('|');
+}
+
+/* 揭幕后游戏可能还在逐张发牌（手牌动画），在淡出期间继续同步状态，让手牌自然补齐。 */
+async function startReloadSync(gen) {
+  let last = reloadStateKey(state);
+  let stableSince = Date.now();
+  const deadline = Date.now() + 3500;
+  while (gen === reloadSyncGen && Date.now() < deadline) {
+    await sleepMs(120);
+    if (gen !== reloadSyncGen || quickLoadBusy || busy) return;
+    let s;
+    try {
+      s = await fetchCompactState();
+    } catch (e) {
+      continue;
+    }
+    if (!s || !s.run || !s.screen || s.screen === 'UNKNOWN' || s.screen === 'MAIN_MENU') continue;
+    const key = reloadStateKey(s);
+    if (key === last) {
+      if (Date.now() - stableSince >= 400) return;
+      continue;
+    }
+    last = key;
+    stableSince = Date.now();
+    state = s;
+    cacheMap();
+    settingsOpen = false;
+    render();
+  }
+}
+
+async function waitForReloadState(baseFadeSeq, actionPromise, timeoutMs) {
+  const tracker = { done: false, error: null, result: null };
+  actionPromise.then(
+    (r) => { tracker.done = true; tracker.result = r; },
+    (e) => { tracker.done = true; tracker.error = e; }
+  );
+  const deadline = Date.now() + timeoutMs;
+  let lastScreen = '未知';
+  let lastFadeSeq = null;
+  let lastError = '';
+  let sceneReadyAt = 0;
+  while (Date.now() < deadline) {
+    if (tracker.error) throw tracker.error;
+    try {
+      const s = await fetchCompactState();
+      lastScreen = (s && s.screen) || 'UNKNOWN';
+      lastFadeSeq = s && s.fade_in_seq;
+      if (isReloadReadyState(s, baseFadeSeq)) {
+        if (sceneReadyAt === 0) sceneReadyAt = Date.now();
+        // 战斗场景等第一张手牌发出后再揭幕，避免闪一下「手牌为空」；
+        // 其余手牌在淡出期间由 startReloadSync 持续补齐。若本来就 0 手牌（非发牌动画），
+        // 场景就绪 1.3s 后且可操作时兜底放行。
+        const handCount = s.combat && Array.isArray(s.combat.hand) ? s.combat.hand.length : 0;
+        const canUse = !!(s.combat && s.combat.action_readiness && s.combat.action_readiness.can_use_combat_actions);
+        if (s.screen !== 'COMBAT' || handCount > 0 || (Date.now() - sceneReadyAt >= 1300 && canUse)) {
+          return s;
+        }
+      }
+    } catch (e) {
+      lastError = e.message || String(e);
+    }
+    await sleepMs(100);
+  }
+  throw new Error('等待读档完成超时（当前界面 ' + lastScreen + '，fade_in_seq ' + lastFadeSeq
+    + ' → 基线 ' + baseFadeSeq + (lastError ? '，' + lastError : '') + '）');
+}
+
 async function quickLoad() {
   if (quickLoadBusy || busy) return;
   quickLoadBusy = true;
+  const syncGen = ++reloadSyncGen;
   busy = true;
   document.body.style.cursor = 'progress';
   renderGameBar();
   let fadeStarted = false;
+  let fadePromise = null;
+  let loadedOk = false;
+  let actionErrLogged = false;
+  let actionPending = null;
   try {
     let st = await getState();
     state = st;
@@ -2568,6 +2682,20 @@ async function quickLoad() {
       actionPayload = { action: 'quick_sl' };
     }
 
+    const hasFadeSeq = typeof st.fade_in_seq === 'number';
+    const baseFadeSeq = hasFadeSeq ? st.fade_in_seq : 0;
+
+    // 先发动作（网页黑幕会兜住画面，不需要 Mod 再等游戏自己转场后的稳定判定），
+    // 再与 0.8s 角色渐黑并行，避免“先等渐黑播完才开始读档”的串行等待。
+    actionPending = postAction(Object.assign({ wait_settled: false }, actionPayload));
+    actionPending.then(
+      (r) => { pushLog(actionPayload.action + ' → ' + (r.status || 'ok'), 'ok'); },
+      (e) => {
+        actionErrLogged = true;
+        pushLog(actionPayload.action + ' 失败：' + (e.message || e), 'err');
+      }
+    );
+
     const transTex = characterTransitionTexture(st);
     let transitionImg = null;
     if (transTex) {
@@ -2578,31 +2706,48 @@ async function quickLoad() {
     }
 
     fadeStarted = true;
-    await screenFadeToBlack(transitionImg);
-    const r = await postAction(actionPayload);
-    pushLog(actionPayload.action + ' → ' + (r.status || 'ok'), 'ok');
-    const loaded = await waitForState((s) => !!s.run && s.screen !== 'MAIN_MENU' && s.screen !== 'UNKNOWN', 25000, '读档进入对局');
+    fadePromise = screenFadeToBlack(transitionImg);
+
+    let loaded;
+    if (hasFadeSeq) {
+      loaded = await waitForReloadState(baseFadeSeq, actionPending, 25000);
+    } else {
+      await actionPending;
+      loaded = await waitForState((s) => !!s.run && s.screen !== 'MAIN_MENU' && s.screen !== 'UNKNOWN', 25000, '读档进入对局');
+    }
     state = loaded;
     cacheMap();
     settingsOpen = false;
     // 黑幕下先把新画面渲染好，避免揭幕时文字和图标再跳出来
     render();
+    loadedOk = true;
     pushLog('快速读档完成', 'ok');
   } catch (e) {
-    pushLog('快速读档失败：' + (e.message || e), 'err');
+    if (!actionErrLogged) pushLog('快速读档失败：' + (e.message || e), 'err');
   } finally {
     quickLoadBusy = false;
     busy = false;
     document.body.style.cursor = '';
     pendingCard = null;
+    if (loadedOk) startReloadSync(syncGen).catch(() => {});
+    if (fadeStarted && fadePromise) {
+      try { await fadePromise; } catch (e) { /* 过场失败时仍继续收尾 */ }
+    }
+    if (!loadedOk) {
+      await refreshState();
+    }
     const keepFadeUntilReady = fadeStarted && screenFadeActive();
-    await refreshState();
     if (keepFadeUntilReady) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      await waitBootImages(1200);
+      await waitBootImages(500);
     }
     if (fadeStarted) screenFadeFromBlack();
     scheduleFallback();
+    if (actionPending) {
+      actionPending.then(() => {
+        if (!quickLoadBusy && !busy) scheduleRefresh(0);
+      }, () => {});
+    }
   }
 }
 

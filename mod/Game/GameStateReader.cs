@@ -75,6 +75,7 @@ internal static partial class GameStateReader
             ["version"] = 1,
             ["native_profile_id"] = profileId,
             ["run_id"] = runId,
+            ["fade_in_seq"] = TransitionSignal.FadeInSeq,
             ["screen"] = screen,
             ["session"] = new Dictionary<string, object?>
             {

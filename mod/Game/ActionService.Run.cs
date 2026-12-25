@@ -129,7 +129,7 @@ internal static partial class ActionService
         return false;
     }
 
-    private static async Task<ActionOutcome> ExecuteContinueRunAsync()
+    private static async Task<ActionOutcome> ExecuteContinueRunAsync(ActionRequest request)
     {
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         var screen = GameStateReader.ResolveScreen(currentScreen);
@@ -143,6 +143,11 @@ internal static partial class ActionService
             throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "continue_run", screen });
         }
         button.ForceClick();
+        if (request.WaitSettled == false)
+        {
+            return ActionOutcome.Pending("Continue run requested; loading continues in background.");
+        }
+
         var stable = await WaitForResolvedScreenChangeAsync(mainMenu, TimeSpan.FromSeconds(18));
         return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }

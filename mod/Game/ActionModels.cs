@@ -29,6 +29,8 @@ internal sealed class ActionRequest
     public string? Mode { get; set; }
     public int? X { get; set; }
     public int? Y { get; set; }
+    /// <summary>是否等待动作后的界面稳定阶段；网页端自带过场时传 false，避免重复等待动画。</summary>
+    public bool? WaitSettled { get; set; }
 }
 
 internal sealed class ActionOutcome
