@@ -38,10 +38,13 @@
   /* 设置弹窗：游戏通用垂直弹窗 popup_vertical + 暂停菜单选项底图 reward_item_button */
   --settings-panel-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fpopup_vertical");
   --settings-button-url: url("api/resources/asset?key=images%2Fui%2Freward_screen%2Freward_item_button");
-  /* 暂停菜单左下返回按钮：红色横幅底 + 内部米色箭头 + 悬停金色描边 */
-  --pause-back-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fback_button");
-  --pause-back-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_outline");
-  --pause-arrow-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_arrow");
+  /* 通用游戏按钮：返回键（红横幅 + 箭头）与确认键（蓝横幅 + 对勾），都由 Mod 资源接口提供 */
+  --game-back-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fback_button");
+  --game-back-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_outline");
+  --game-back-arrow-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_arrow");
+  --game-confirm-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fconfirm_button");
+  --game-confirm-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fconfirm_button_outline");
+  --game-confirm-tick-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fconfirm_button_tick");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -507,86 +510,196 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-btn:disabled { opacity: .42; filter: grayscale(.65); cursor: default; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
 
-/* 左下角返回箭头（NBackButton）：红色横幅底 + 米色箭头 + 悬停金色描边。
-   游戏内按钮贴在最左边缘，底图左侧约 1/5 被视口裁掉；底图/描边同用资源接口的
-   300×202 画布映射，让描边自动对齐底图轮廓（左侧同样被视口裁掉，只露上/下/右侧）。
-   悬停 0.05s 放大到 1.05 并淡入金色描边；移出 0.5s Expo Out 缩回 1.0、描边淡出；
-   按下 0.25s 缩回 1.0、底图与箭头按游戏 modulate Colors.Gray 实测结果压暗到 75%
-   （保留红色，不做灰度），描边淡出。缩放轴对齐游戏 pivot（左边缘外、偏上）。 */
-.pause-back {
-  position: absolute; left: 0; bottom: 122px;
-  width: 100px; height: 64px; padding: 0; margin: 0;
-  border: 0; border-radius: 0;
+/* ---------- 通用游戏按钮：NBackButton / NConfirmButton ----------
+   游戏内两枚按钮共用同一套红/蓝横幅贴图与交互：
+   - 底图/描边同用 300×202 画布，按钮盒对应底图可见内容区域；--gbu 是缩放单位，
+     默认 1px（网页面板/页脚尺寸），全屏选角按 --u 放大。
+   - 悬停 0.05s 放大到 1.05 并淡入金色描边；移出 0.5s Expo Out 缩回 1.0、描边淡出；
+     按下 0.25s 缩小（返回键回 1.0、确认键到 0.95），底图与图标按游戏 modulate
+     Colors.Gray 实测结果压暗到 75%（保留色相），描边淡出。
+   - 返回键缩放轴在左边缘外、偏上（对应 NBackButton pivot）；确认键在右边缘外、偏上
+     （对应 NConfirmButton pivot）。内联布局默认以自身中心缩放，特殊场景覆盖 origin。 */
+.game-back,
+.game-confirm {
+  --gbu: 1px;
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5));
+  filter: drop-shadow(0 calc(2 * var(--gbu)) calc(3 * var(--gbu)) rgba(0, 0, 0, .5));
   cursor: pointer;
-  transform-origin: -11px 18px;
+  transform-origin: 50% 50%;
   transition: transform .5s cubic-bezier(.16, 1, .3, 1);
   -webkit-tap-highlight-color: transparent;
 }
-.pause-back::before,
-.pause-back::after {
+.game-back {
+  width: calc(126.52 * var(--gbu));
+  height: calc(64 * var(--gbu));
+}
+.game-confirm {
+  width: calc(127.02 * var(--gbu));
+  height: calc(64.4 * var(--gbu));
+}
+.game-back::before,
+.game-back::after,
+.game-confirm::before,
+.game-confirm::after {
   content: "";
-  position: absolute; left: -26.5px; top: -13.4px;
-  width: 148.85px; height: 100.2px;
+  position: absolute;
   pointer-events: none;
 }
-.pause-back::before {
-  left: -28px; top: -14.4px;
-  width: 151.85px; height: 102.2px;
+/* 底图：显示整张 300×202 画布，并把贴图里实际有像素的横幅内容对齐到按钮盒 */
+.game-back::after {
+  left: 0;
+  top: calc(-13.4 * var(--gbu));
+  width: calc(148.85 * var(--gbu));
+  height: calc(100.2 * var(--gbu));
+  z-index: 1;
+  background: var(--game-back-url) 0 0 / 100% 100% no-repeat;
+  transition: filter .25s ease;
+}
+.game-confirm::after {
+  left: calc(-21.83 * var(--gbu));
+  top: calc(-12.9 * var(--gbu));
+  width: calc(148.85 * var(--gbu));
+  height: calc(100.2 * var(--gbu));
+  z-index: 1;
+  background: var(--game-confirm-url) 0 0 / 100% 100% no-repeat;
+  transition: filter .25s ease;
+}
+/* 金色描边：与底图同画布，按原版 Outline 比 Image 略大一圈的比例外扩 */
+.game-back::before,
+.game-confirm::before {
   z-index: 0;
+  width: calc(151.85 * var(--gbu));
+  height: calc(102.2 * var(--gbu));
   background-color: #f0b400;
-  /* 轮廓与底图同用 300×202 画布，并整体放大约 2% 对齐游戏 Outline 比 Image
-     大一圈的 Rect：轮廓内容 bbox (0,24)-(258,159) 因此比底图上/下/右各外扩约 2px。 */
-  -webkit-mask: var(--pause-back-outline-url) 0 0 / 100% 100% no-repeat;
-  mask: var(--pause-back-outline-url) 0 0 / 100% 100% no-repeat;
   mix-blend-mode: plus-lighter;
   opacity: 0;
   transition: opacity .5s ease;
 }
+.game-back::before {
+  left: calc(-1.5 * var(--gbu));
+  top: calc(-14.4 * var(--gbu));
+  -webkit-mask: var(--game-back-outline-url) 0 0 / 100% 100% no-repeat;
+  mask: var(--game-back-outline-url) 0 0 / 100% 100% no-repeat;
+}
+.game-confirm::before {
+  left: calc(-23.86 * var(--gbu));
+  top: calc(-13.54 * var(--gbu));
+  -webkit-mask: var(--game-confirm-outline-url) 0 0 / 100% 100% no-repeat;
+  mask: var(--game-confirm-outline-url) 0 0 / 100% 100% no-repeat;
+}
 @supports not (mix-blend-mode: plus-lighter) {
-  .pause-back::before { mix-blend-mode: screen; }
+  .game-back::before,
+  .game-confirm::before { mix-blend-mode: screen; }
 }
-.pause-back::after {
-  z-index: 1;
-  background: var(--pause-back-url) 0 0 / 100% 100% no-repeat;
-  transition: filter .25s ease;
-}
-.pause-back-arrow {
-  position: absolute; left: 17px; top: 5px; width: 54px; height: 54px;
+.game-back-arrow,
+.game-confirm-tick {
+  position: absolute;
   z-index: 2;
-  background: var(--pause-arrow-url) center / contain no-repeat;
+  width: calc(54 * var(--gbu));
+  height: calc(54 * var(--gbu));
   pointer-events: none;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
   transition: filter .25s ease;
 }
-/* 悬停/键盘聚焦：对齐 NBackButton.OnFocus，0.05s 放大到 1.05 并淡入金色描边 */
-.pause-back:hover,
-.pause-back:focus-visible {
+.game-back-arrow {
+  left: calc(43.5 * var(--gbu));
+  top: calc(5 * var(--gbu));
+  background-image: var(--game-back-arrow-url);
+}
+.game-confirm-tick {
+  left: calc(22 * var(--gbu));
+  top: calc(5.5 * var(--gbu));
+  background-image: var(--game-confirm-tick-url);
+}
+/* 悬停/键盘聚焦：对齐 OnFocus，0.05s 放大到 1.05 并淡入金色描边 */
+.game-back:hover:not(:disabled),
+.game-back:focus-visible:not(:disabled),
+.game-confirm:hover:not(:disabled),
+.game-confirm:focus-visible:not(:disabled) {
   transform: scale(1.05);
   transition-duration: .05s;
 }
-.pause-back:hover::before,
-.pause-back:focus-visible::before {
+.game-back:hover:not(:disabled)::before,
+.game-back:focus-visible:not(:disabled)::before,
+.game-confirm:hover:not(:disabled)::before,
+.game-confirm:focus-visible:not(:disabled)::before {
   opacity: 1;
   transition: opacity .05s ease;
 }
-/* 覆盖全局 button:hover 的灰色背景/金色边框，悬停时保持透明按钮底 */
-button.pause-back:hover:not(:disabled),
-button.pause-back:active:not(:disabled),
-button.pause-back:focus-visible:not(:disabled) {
+/* 覆盖全局 button:hover 的灰色背景/边框，悬停时保持透明按钮底 */
+button.game-back:hover:not(:disabled),
+button.game-back:active:not(:disabled),
+button.game-back:focus-visible:not(:disabled),
+button.game-confirm:hover:not(:disabled),
+button.game-confirm:active:not(:disabled),
+button.game-confirm:focus-visible:not(:disabled) {
   border-color: transparent;
   background: transparent;
 }
-/* 按下：对齐 OnPress，0.25s 缩回 1.0，底图与箭头同步压暗（保留红色，不做灰度），描边淡出 */
-.pause-back:active {
+/* 按下：返回键缩回 1.0，确认键缩到 0.95；两者底图与图标同步压暗、描边淡出 */
+.game-back:active:not(:disabled) {
   transform: scale(1);
   transition-duration: .25s;
 }
-.pause-back:active::before { opacity: 0; transition-duration: .25s; }
-.pause-back:active::after,
-.pause-back:active .pause-back-arrow {
+.game-confirm:active:not(:disabled) {
+  transform: scale(.95);
+  transition-duration: .25s;
+}
+.game-back:active:not(:disabled)::before,
+.game-confirm:active:not(:disabled)::before {
+  opacity: 0;
+  transition-duration: .25s;
+}
+.game-back:active:not(:disabled)::after,
+.game-back:active:not(:disabled) .game-back-arrow,
+.game-confirm:active:not(:disabled)::after,
+.game-confirm:active:not(:disabled) .game-confirm-tick {
   filter: brightness(.75);
   transition-duration: .25s;
+}
+.game-back:disabled,
+.game-confirm:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+  filter: grayscale(.4) drop-shadow(0 calc(2 * var(--gbu)) calc(3 * var(--gbu)) rgba(0, 0, 0, .5));
+}
+/* 暂停菜单 / 百科子页：返回键贴视口左边缘，底图左侧约 1/5 被裁掉 */
+.pause-back {
+  position: absolute;
+  left: -26.52px;
+  bottom: 122px;
+  transform-origin: 15.52px 18px;
+}
+
+/* 页脚/弹窗里的通用按钮操作栏：返回靠左、确认靠右、其余文字按钮居中 */
+.game-action-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.game-action-bar-single {
+  display: flex;
+  justify-content: flex-start;
+}
+.game-action-left { justify-self: start; display: flex; align-items: center; gap: 6px; }
+.game-action-mid { justify-self: center; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; min-width: 0; }
+.game-action-right { justify-self: end; display: flex; align-items: center; }
+@media (max-width: 520px) {
+  .game-action-bar { gap: 6px; }
+  .game-action-mid { gap: 6px; }
+  .game-action-bar .game-back,
+  .game-action-bar .game-confirm { --gbu: .92px; }
 }
 
 /* 放弃确认弹窗：游戏 VerticalPopup（522×600 按 0.5 倍缩放），底图同 popup_vertical */
@@ -1754,44 +1867,6 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 .char-actions-back { justify-self: start; }
 .char-actions-mid { justify-self: center; }
 .char-actions-confirm { justify-self: end; }
-.game-btn {
-  position: relative;
-  display: block;
-  width: 104px;
-  height: 54px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  cursor: pointer;
-  transition: transform .12s ease;
-}
-.game-btn:hover:not(:disabled) {
-  background: transparent;
-  border: 0;
-  transform: scale(1.05);
-}
-.game-btn:active:not(:disabled) { transform: scale(.95); }
-.game-btn:disabled { opacity: .4; cursor: not-allowed; }
-.game-btn-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  pointer-events: none;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35));
-}
-.game-btn-icon {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 42px;
-  height: 36px;
-  transform: translate(-50%, -50%);
-  object-fit: contain;
-  pointer-events: none;
-}
 
 /* ---------- 商店货架 ---------- */
 .shop-grid {
@@ -2278,8 +2353,7 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 }
 .upgrade-label { color: var(--dim); font-size: 11px; line-height: 1; }
 .upgrade-col .card { width: 100%; max-width: 128px; cursor: default; }
-.upgrademodal-actions { display: flex; gap: 8px; padding: 0 12px 14px; }
-.upgrademodal-actions button { flex: 1 1 0; padding: 9px 12px; }
+.upgrademodal-actions { padding: 2px 18px 14px; margin-top: 0; grid-template-columns: 1fr 1fr; }
 .potion-slot[data-potion-index] { cursor: pointer; border-radius: 50%; }
 .potion-slot[data-potion-index]:hover,
 .potion-slot[data-potion-index]:focus-visible { z-index: 2; }
@@ -2425,6 +2499,17 @@ body.mobile-ui .top .gamebar { display: none; }
 .bundle-hand { flex: 1 1 auto; }
 .bundle-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .bundle-confirm .bundle-actions { margin-top: 10px; }
+.bundle-confirm .bundle-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 520px) {
+  .bundle-confirm-actions .game-back,
+  .bundle-confirm-actions .game-confirm { --gbu: .92px; }
+  .bundle-confirm .bundle-confirm-actions { gap: 6px; }
+}
 
 .crystal-panel { display: flex; flex-direction: column; gap: 10px; }
 .crystal-head { align-items: center; }
@@ -3465,7 +3550,10 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     font-weight: 700;
   }
 
-  /* 返回 / 确认：左下 (-40,-354)~(+160,-244) 与右下 (-160,-354)~(+40,-244)，200×110 */
+  /* 返回 / 确认：与游戏 1920×1080 设计坐标对齐——
+     返回键根节点锚左下(-40,-354)~(+160,-244)，确认键锚右下(-160,-354)~(+40,-244)，
+     按钮按 --gbu = 1.5u 放大到接近游戏原始贴图尺寸，再按视口边缘裁切。
+     可见横幅/箭头/对勾位置由通用 .game-back / .game-confirm 贴图映射自动得出。 */
   .char-select-screen .char-actions {
     display: block;
     margin: 0;
@@ -3477,40 +3565,20 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     display: block;
     justify-self: auto;
   }
-  .char-select-screen .game-btn {
+  .char-select-screen .char-actions-back .game-back,
+  .char-select-screen .char-actions-confirm .game-confirm {
+    --gbu: calc(1.5 * var(--u));
     position: absolute;
-    width: calc(200 * var(--u));
-    height: calc(110 * var(--u));
     pointer-events: auto;
   }
-  .char-select-screen .char-actions-back .game-btn {
-    left: calc(-40 * var(--u));
-    top: calc(100vh - 354 * var(--u));
+  .char-select-screen .char-actions-back .game-back {
+    left: calc(-39.3 * var(--u));
+    top: calc(100vh - 347 * var(--u));
+    transform-origin: calc(19.3 * var(--u)) calc(33 * var(--u));
   }
-  .char-select-screen .char-actions-confirm .game-btn {
-    left: calc(100vw - 160 * var(--u));
-    top: calc(100vh - 354 * var(--u));
-  }
-  .char-select-screen .char-actions-mid .game-btn {
-    left: 50%;
-    top: calc(100vh - 140 * var(--u));
-    transform: translateX(-50%);
-  }
-  /* 按钮底图：Image 相对按钮外扩 (-21,-13,+46,+27) = 267×150，贴图等比居中 → 267×137，纵向居中 y-6 */
-  .char-select-screen .game-btn-bg {
-    left: calc(-21 * var(--u));
-    top: calc(-6 * var(--u));
-    right: auto;
-    bottom: auto;
-    width: calc(267 * var(--u));
-    height: calc(137 * var(--u));
-  }
-  /* 图标在 Image 内 (88,28)~(+168,+108) → 相对按钮 (67,15) 的 80×80 居中区域 */
-  .char-select-screen .game-btn-icon {
-    left: calc(67 * var(--u));
-    top: calc(15 * var(--u));
-    width: calc(80 * var(--u));
-    height: calc(80 * var(--u));
-    transform: none;
+  .char-select-screen .char-actions-confirm .game-confirm {
+    right: calc(-32.3 * var(--u));
+    top: calc(100vh - 347 * var(--u));
+    transform-origin: calc(178.2 * var(--u)) calc(33 * var(--u));
   }
 }

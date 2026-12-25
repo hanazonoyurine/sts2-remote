@@ -2630,7 +2630,7 @@ function applyCompendiumFilter() {
 }
 
 function pauseBackHtml() {
-  return `<button class="pause-back" type="button" data-pause-action="back" aria-label="返回" title="返回"><span class="pause-back-arrow" aria-hidden="true"></span></button>`;
+  return gameBackButtonHtml({ pauseAction: 'back', label: '返回', className: 'pause-back' });
 }
 
 function renderPauseMenu() {
@@ -3997,6 +3997,40 @@ function optionBtn(action, label, opts) {
 
 function has(a) { return hasAction(state, a); }
 
+/* 通用游戏风格按钮：对应游戏 NBackButton（红色返回横幅）与 NConfirmButton（蓝色确认横幅）。
+   opts:
+     act         动作名或完整 data-act 负载对象（普通按钮）
+     pauseAction 暂停菜单的 data-pause-action 值
+     attrs       额外原生属性（如 data-upgrade-cancel="1"）
+     label       无障碍名称 / 悬浮提示
+     disabled    禁用
+     className   追加类名（如 pause-back 定位类） */
+function gameBackButtonHtml(opts) {
+  const o = opts || {};
+  const cls = `game-back${o.className ? ` ${o.className}` : ''}`;
+  let attrs = '';
+  if (o.pauseAction) attrs += ` data-pause-action="${esc(o.pauseAction)}"`;
+  if (o.act) {
+    const payload = typeof o.act === 'string' ? { action: o.act } : o.act;
+    attrs += ` data-act='${esc(JSON.stringify(payload))}'`;
+  }
+  if (o.attrs) attrs += ` ${o.attrs}`;
+  const label = o.label || '返回';
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-back-arrow" aria-hidden="true"></span></button>`;
+}
+function gameConfirmButtonHtml(opts) {
+  const o = opts || {};
+  const cls = `game-confirm${o.className ? ` ${o.className}` : ''}`;
+  let attrs = '';
+  if (o.act) {
+    const payload = typeof o.act === 'string' ? { action: o.act } : o.act;
+    attrs += ` data-act='${esc(JSON.stringify(payload))}'`;
+  }
+  if (o.attrs) attrs += ` ${o.attrs}`;
+  const label = o.label || '确认';
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-confirm-tick" aria-hidden="true"></span></button>`;
+}
+
 /* ---------------- 卡牌描述着色还原 ----------------
    Mod 接口返回的 resolved_rules_text 是纯文本，游戏原本的 [gold] 关键词、
    [purple] 异常追加文本和动态数值红绿都被 NormalizeCardRulesText 剥掉了。
@@ -4689,10 +4723,7 @@ function renderSingleplayerMenu() {
       : `<div class="col">${modes.map(singleplayerModeRowHtml).join('')}</div>`)
     : '<span class="empty">当前没有可选的游戏模式</span>';
   const footBack = has('close_main_menu_submenu')
-    ? `<button type="button" class="game-btn game-btn-back" data-act='${esc(JSON.stringify({ action: 'close_main_menu_submenu' }))}' ${busy ? 'disabled' : ''} aria-label="返回">
-        <img class="game-btn-bg" src="${iconUrl('icons/back_button_bg.png')}" alt="" draggable="false">
-        <img class="game-btn-icon" src="${iconUrl('icons/back_icon.png')}" alt="" draggable="false">
-      </button>`
+    ? gameBackButtonHtml({ act: 'close_main_menu_submenu', label: '返回', disabled: busy })
     : '';
   return `
     <div class="panel sp-menu">
@@ -5348,17 +5379,11 @@ function renderCharacterSelect() {
   }).join('');
 
   const footBack = has('close_main_menu_submenu')
-    ? `<button type="button" class="game-btn game-btn-back" data-act='${esc(JSON.stringify({ action: 'close_main_menu_submenu' }))}' ${busy ? 'disabled' : ''} aria-label="返回">
-        <img class="game-btn-bg" src="${iconUrl('icons/back_button_bg.png')}" alt="" draggable="false">
-        <img class="game-btn-icon" src="${iconUrl('icons/back_icon.png')}" alt="" draggable="false">
-      </button>`
+    ? gameBackButtonHtml({ act: 'close_main_menu_submenu', label: '返回', disabled: busy })
     : '';
   const footMid = has('unready') ? actionBtn('unready', '取消准备') : '';
   const footConfirm = has('embark')
-    ? `<button type="button" class="game-btn game-btn-confirm" data-act='${esc(JSON.stringify({ action: 'embark' }))}' ${busy ? 'disabled' : ''} aria-label="确定">
-        <img class="game-btn-bg" src="${iconUrl('icons/confirm_button_bg.png')}" alt="" draggable="false">
-        <img class="game-btn-icon" src="${iconUrl('icons/confirm_icon.png')}" alt="" draggable="false">
-      </button>`
+    ? gameConfirmButtonHtml({ act: 'embark', label: '确定', disabled: busy })
     : '';
 
   return `
@@ -7198,15 +7223,24 @@ function renderBundleSelection() {
     // 选中卡包后原生界面进入预览确认阶段，接口的 bundles 会变成 null，
     // 此时仍停留在 BUNDLE_SELECTION（或在战斗中叠加），靠 confirm_bundle / cancel_preview 动作判断。
     const confirming = has('confirm_bundle') || has('cancel_preview');
+    const bundleBack = has('cancel_preview')
+      ? gameBackButtonHtml({ act: 'cancel_preview', label: '取消预览', disabled: busy })
+      : '';
+    const bundleConfirm = has('confirm_bundle')
+      ? gameConfirmButtonHtml({ act: 'confirm_bundle', label: '确认卡包', disabled: busy })
+      : '';
+    const bundleSkip = has('skip_selection') ? actionBtn('skip_selection', '跳过') : '';
     return `
       <div class="panel bundle-confirm">
         <h3>${confirming ? '确认卡包' : '选择一个卡包'}</h3>
         ${confirming ? '<p class="hint">已选择卡包，确认后生效，也可以取消重新选择。</p>' : '<span class="empty">当前没有可选卡包</span>'}
-        <div class="row bundle-actions">
-          ${has('confirm_bundle') ? actionBtn('confirm_bundle', '确认卡包', { primary: true }) : ''}
-          ${has('cancel_preview') ? actionBtn('cancel_preview', '取消预览') : ''}
-          ${has('skip_selection') ? actionBtn('skip_selection', '跳过') : ''}
-        </div>
+        ${(bundleBack || bundleConfirm || bundleSkip)
+          ? `<div class="bundle-actions bundle-confirm-actions">
+              <div class="game-action-left">${bundleBack}</div>
+              <div class="game-action-mid">${bundleSkip}</div>
+              <div class="game-action-right">${bundleConfirm}</div>
+            </div>`
+          : ''}
       </div>`;
   }
   const panels = bundles.map((b, i) => {
@@ -7400,10 +7434,10 @@ function renderTimeline() {
     <div class="panel timeline-panel">
       <div class="spread">
         <h3>时间线</h3>
-        ${has('close_main_menu_submenu') ? actionBtn('close_main_menu_submenu', '返回', { ghost: true }) : ''}
       </div>
       <p class="hint">选择状态为“待揭示”的纪元，查看故事并解锁内容。</p>
       ${slots.length ? `<div class="timeline-grid">${slotsHtml}</div>` : '<span class="empty">没有时间线槽位</span>'}
+      ${has('close_main_menu_submenu') ? `<div class="game-action-bar game-action-bar-single timeline-actions">${gameBackButtonHtml({ act: 'close_main_menu_submenu', label: '返回', disabled: busy })}</div>` : ''}
     </div>`;
 }
 
@@ -7713,11 +7747,8 @@ function renderShop() {
       ${section(sh.relics, (x) => shopGoodHtml(x, 'relic', 'buy_relic'))}
       ${section(sh.potions, (x) => shopGoodHtml(x, 'potion', 'buy_potion'))}
       ${sh.card_removal ? `<div class="shop-grid">${shopRemovalHtml(sh.card_removal)}</div>` : ''}
-      <div class="col shop-room-actions">
-        <button type="button" class="option option-btn shop-close-btn" data-act='${esc(JSON.stringify({ action: 'close_shop_inventory' }))}' ${busy || !has('close_shop_inventory') ? 'disabled' : ''}>
-          <span class="opt-body"><span class="opt-text"><span class="t">关闭货架</span></span></span>
-          <span class="d">›</span>
-        </button>
+      <div class="game-action-bar game-action-bar-single shop-room-actions">
+        ${gameBackButtonHtml({ act: 'close_shop_inventory', label: '关闭货架', disabled: busy || !has('close_shop_inventory') })}
       </div>
     </div>`;
 }
@@ -7753,20 +7784,34 @@ function renderSelection() {
   const head = sel.prompt || sel.title || '选择卡牌';
   // 单选屏（max_select=1）把 0/1 当噪音去掉；多选才显示进度
   const cnt = sel.max_select > 1 ? `<span class="dim">${sel.selected_count || 0}/${sel.max_select}</span>` : '';
+  // 预览态下任务栈最上层是取消预览（对应游戏 PreviewCancel），其次才是关闭选择界面（Close）
+  const backBtn = has('cancel_preview')
+    ? gameBackButtonHtml({ act: 'cancel_preview', label: '取消预览', disabled: busy })
+    : has('cancel_selection')
+      ? gameBackButtonHtml({ act: 'cancel_selection', label: '取消', disabled: busy })
+      : '';
+  const midBtns = [
+    has('skip_selection') ? actionBtn('skip_selection', '跳过') : '',
+    has('proceed') ? actionBtn('proceed', t('PROCEED.title', '继续'), { primary: true }) : '',
+  ].filter(Boolean).join('');
+  const confirmBtn = has('confirm_selection')
+    ? gameConfirmButtonHtml({ act: 'confirm_selection', label: '确认', disabled: busy })
+    : '';
+  const actions = (backBtn || midBtns || confirmBtn)
+    ? `<div class="game-action-bar selection-actions">
+        <div class="game-action-left">${backBtn}</div>
+        <div class="game-action-mid">${midBtns}</div>
+        <div class="game-action-right">${confirmBtn}</div>
+      </div>`
+    : '';
   return `
     <div class="panel">
       <div class="spread">
         <h3 style="margin:0" data-tip-keywords="${esc(head)}">${rich(head)}</h3>
-        <div class="row">
-          ${cnt}
-          ${has('cancel_preview') ? actionBtn('cancel_preview', '取消预览', { ghost: true }) : ''}
-          ${has('cancel_selection') ? actionBtn('cancel_selection', '取消', { ghost: true }) : ''}
-          ${has('skip_selection') ? actionBtn('skip_selection', '跳过') : ''}
-          ${has('confirm_selection') ? actionBtn('confirm_selection', '确认', { primary: true }) : ''}
-          ${has('proceed') ? actionBtn('proceed', t('PROCEED.title', '继续'), { primary: true }) : ''}
-        </div>
+        <div class="row">${cnt}</div>
       </div>
       <div class="hand flow-cards selection-cards" style="margin-top:10px">${cards || '<span class="empty">没有卡牌</span>'}</div>
+      ${actions}
     </div>`;
 }
 
@@ -7820,9 +7865,9 @@ function renderUpgradeModal() {
           ${cardHtml(upgradePreview.after, {})}
         </div>
       </div>
-      <div class="upgrademodal-actions">
-        <button class="ghost" data-upgrade-cancel="1">取消</button>
-        <button class="primary" data-upgrade-confirm="1" ${busy ? 'disabled' : ''}>确定升级</button>
+      <div class="game-action-bar upgrademodal-actions">
+        <div class="game-action-left">${gameBackButtonHtml({ attrs: 'data-upgrade-cancel="1"', label: '取消' })}</div>
+        <div class="game-action-right">${gameConfirmButtonHtml({ attrs: 'data-upgrade-confirm="1"', label: '确定升级', disabled: busy })}</div>
       </div>
     </div>`;
   if (html !== lastUpgradeHtml) {
