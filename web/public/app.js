@@ -19,6 +19,7 @@ let lastScreen = '';
 let lastStateError = '';
 let lastHtml = null;         // 上一次渲染的 HTML，内容没变就不动 DOM（否则每 350ms 重建会把 :hover 冲掉）
 let bootStatePending = true; // 首次状态请求还没结束：先不渲染「读取中」面板，避免刷新时选项区闪别的文字
+let bootReady = false;       // 首次完整数据与本地化就绪前不渲染，避免首屏半成品布局闪一下
 let pauseUnderlayState = null; // 暂停菜单打开前的最后一个正常界面状态，暂停时继续垫在遮罩下面
 let pausePage = null;          // 暂停菜单子页：null（主菜单）| 'compendium'（百科大全）
 let compendiumTab = 'cards';   // 百科大全当前分类：cards | relics | potions
@@ -1046,16 +1047,12 @@ let CARD_ENERGY_COLOR = Object.create(null);
 
 async function loadCardEnergyColors() {
   try {
-    const r = await apiFetch('data/cards');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    const cards = (j && j.data) || [];
-    if (!Array.isArray(cards)) return;
+    const idx = await loadCardMeta();
+    if (!idx) return;
     const next = Object.create(null);
-    cards.forEach((c) => {
-      if (!c || !c.id) return;
-      next[String(c.id).toUpperCase()] = String(c.color || '').toLowerCase();
-    });
+    for (const c of idx.values()) {
+      if (c && c.id) next[String(c.id).toUpperCase()] = String(c.color || '').toLowerCase();
+    }
     if (Object.keys(next).length) {
       CARD_ENERGY_COLOR = next;
       render();
@@ -2347,6 +2344,7 @@ let streamLastEventId = '';
 let metaEnsureBusy = false;
 let metaEnsureAt = 0;
 function ensureMetaLoaded() {
+  if (!bootReady) return;
   if ((powerMetaIndex && cardMetaIndex) || metaEnsureBusy) return;
   const now = Date.now();
   if (now - metaEnsureAt < 3000) return;
@@ -2505,8 +2503,8 @@ async function refreshGame() {
   renderGameBar();
   if (!state) {
     render();
-    // 启动后 Mod 刚就绪时立刻拉一次状态，不必等兜底轮询
-    if (game && game.running && game.api_ready && !stateBusy && !busy) refreshState();
+    // 启动后 Mod 刚就绪时立刻拉一次状态，不必等兜底轮询；首次启动等完整数据就绪后再统一拉取渲染
+    if (bootReady && game && game.running && game.api_ready && !stateBusy && !busy) refreshState();
   }
 }
 
@@ -3762,6 +3760,7 @@ function renderProfileModal() {
 }
 
 function render() {
+  if (!bootReady) return;
   renderHud();
   renderProfileModal();
   renderGameBar();
@@ -8719,6 +8718,24 @@ async function refreshDirect(force) {
   } catch (e) { /* 探测异常：保持中转 */ }
 }
 
+async function waitBootFonts() {
+  if (!document.fonts || !document.fonts.ready) return;
+  // 先强制一次排版，触发当前界面实际用到的字体请求
+  void document.body.offsetHeight;
+  let settled = false;
+  const ready = document.fonts.ready.then(() => { settled = true; });
+  await Promise.race([ready, new Promise((r) => setTimeout(r, 500))]);
+  // 弱网/首次打开时字体可能几秒后才下完，直接用系统字体兜底，避免稍后字体替换导致文字重排闪烁
+  if (!settled || document.fonts.status !== 'loaded') {
+    document.documentElement.classList.add('font-fallback');
+  }
+}
+
+function revealBoot() {
+  const splash = document.getElementById('bootSplash');
+  if (splash) splash.remove();
+}
+
 (async () => {
   document.body.classList.toggle('mobile-ui', mobileUiMode());
   markEntry();
@@ -8735,7 +8752,10 @@ async function refreshDirect(force) {
   if (!(game && game.running && game.api_ready)) {
     bootStatePending = false;
     if (!ASSET_MANIFEST) loadAssetManifest({});
+    bootReady = true;
     render();
+    await waitBootFonts();
+    revealBoot();
     refreshDirect(false);
     await localeReady;
     loadCardEnergyColors();
@@ -8743,11 +8763,15 @@ async function refreshDirect(force) {
     scheduleFallback();
     return;
   }
+  refreshDirect(false);
+  const statePromise = refreshState();
   await localeReady;
-  await Promise.all([loadStaticData(assetReady), loadPowerMeta(), loadCardMeta()]);
-  await refreshDirect(false);
-  loadCardEnergyColors();
-  await refreshState();
+  await Promise.all([statePromise, loadStaticData(assetReady), loadPowerMeta(), loadCardMeta(), loadCardEnergyColors()]);
+  bootStatePending = false;
+  bootReady = true;
+  render();
+  await waitBootFonts();
+  revealBoot();
   startStream();
   scheduleFallback();
 })();

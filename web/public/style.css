@@ -54,6 +54,16 @@ html[lang="en"] {
   --font-game-flavor: "StsBitter", Georgia, serif;
   --font-game-code: "StsCodeMono", monospace;
 }
+/* 弱网首开字体未就绪时整页固定用系统字体，避免字体晚到后重排闪烁 */
+html.font-fallback,
+html[lang="en"].font-fallback {
+  --font-game-ui: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-game-display: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-game-bold: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-game-italic: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-game-flavor: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-game-code: ui-monospace, Menlo, Consolas, monospace;
+}
 
 * { box-sizing: border-box; }
 

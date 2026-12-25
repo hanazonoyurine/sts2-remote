@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec, execFile, execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
@@ -44,9 +45,15 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
 };
+const GZIP_EXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const gzipCache = new Map();
+function acceptsGzip(req) {
+  return /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+}
 
 /* ---------- 访问令牌 ---------- */
 function parseCookies(req) {
@@ -147,9 +154,21 @@ function proxy(req, res, urlPath) {
         if (upRes.headers['etag']) outHeaders['etag'] = upRes.headers['etag'];
         if (upRes.headers['x-sts2-cache']) outHeaders['x-sts2-cache'] = upRes.headers['x-sts2-cache'];
         if (upRes.headers['allow']) outHeaders['allow'] = upRes.headers['allow'];
+        const ct = String(upRes.headers['content-type'] || '');
+        const canGzip = req.method !== 'HEAD'
+          && acceptsGzip(req)
+          && upRes.statusCode === 200
+          && !upRes.headers['content-encoding']
+          && /\b(json|javascript|text|xml|svg)\b/i.test(ct)
+          && !/event-stream/i.test(ct);
+        if (canGzip) {
+          outHeaders['content-encoding'] = 'gzip';
+          outHeaders['vary'] = 'Accept-Encoding';
+        }
         res.writeHead(upRes.statusCode || 502, outHeaders);
         res.flushHeaders();
-        upRes.pipe(res);
+        if (canGzip) upRes.pipe(zlib.createGzip()).pipe(res);
+        else upRes.pipe(res);
       }
     );
     up.on('error', (e) => {
@@ -167,19 +186,41 @@ function proxy(req, res, urlPath) {
 
 function serveStatic(req, res, urlPath) {
   let rel = urlPath === '/' ? '/index.html' : urlPath;
+  const query = (rel.split('?')[1] || '');
   rel = decodeURIComponent(rel.split('?')[0]);
   const file = path.join(PUBLIC, path.normalize(rel).replace(/^([/\\])+/, ''));
   if (!file.startsWith(PUBLIC)) {
     res.writeHead(403).end('forbidden');
     return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('404');
-      return;
-    }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
+  const ext = path.extname(file).toLowerCase();
+  fs.stat(file, (statErr, st) => {
+    fs.readFile(file, (err, data) => {
+      if (err || statErr) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('404');
+        return;
+      }
+      const headers = { 'content-type': MIME[ext] || 'application/octet-stream' };
+      if (ext === '.html') headers['cache-control'] = 'no-cache';
+      else if (/(?:^|&)v=/.test(query)) headers['cache-control'] = 'public, max-age=31536000, immutable';
+      else if (ext === '.woff2' || ['.png', '.webp', '.jpg', '.jpeg', '.svg', '.ico'].includes(ext)) headers['cache-control'] = 'public, max-age=86400';
+      else headers['cache-control'] = 'no-cache';
+      let out = data;
+      if (acceptsGzip(req) && GZIP_EXT.has(ext) && data.length > 512) {
+        const key = `${file}:${st.mtimeMs}`;
+        let gz = gzipCache.get(key);
+        if (!gz) {
+          gz = zlib.gzipSync(data, { level: 6 });
+          if (gzipCache.size > 80) gzipCache.clear();
+          gzipCache.set(key, gz);
+        }
+        out = gz;
+        headers['content-encoding'] = 'gzip';
+        headers['vary'] = 'Accept-Encoding';
+      }
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : out);
+    });
   });
 }
 
@@ -428,7 +469,7 @@ function start(port, attempt = 0) {
     if (url.pathname === '/api/mod/install') return handleModInstall(req, res, url);
     const urlPath = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams : '');
     if (url.pathname.startsWith('/api')) return proxy(req, res, urlPath);
-    return serveStatic(req, res, url.pathname);
+    return serveStatic(req, res, url.pathname + url.search);
   });
   server.on('error', (e) => {
     if (e.code === 'EADDRINUSE' && attempt < 10) return start(port + 1, attempt + 1);
