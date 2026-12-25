@@ -2028,6 +2028,11 @@ async function getState() {
 }
 
 async function act(payload) {
+  // 主菜单「继续游戏 / 继续当前局」也走快速读档流程，确保触发角色专用渐黑过场
+  if (payload && payload.action === 'continue_run') {
+    await quickLoad();
+    return;
+  }
   if (busy) return;
   busy = true;
   document.body.style.cursor = 'progress';
