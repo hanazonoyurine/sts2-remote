@@ -7166,10 +7166,12 @@ function pileButtonHtml(kind) {
 function agentHandCardFor(card) {
   if (!card) return null;
   const list = (state && state.view && state.view.combat && state.view.combat.hand) || [];
-  const byIndex = list.find((c) => Number(c.i) === Number(card.index));
+  const index = card.index != null ? card.index : card.i;
+  const byIndex = list.find((c) => c && Number(c.index != null ? c.index : c.i) === Number(index));
   if (byIndex) return byIndex;
-  if (card.combat_card_id == null) return null;
-  return list.find((c) => Number(c.cid) === Number(card.combat_card_id)) || null;
+  const cid = card.combat_card_id != null ? card.combat_card_id : card.cid;
+  if (cid == null) return null;
+  return list.find((c) => c && Number(c.combat_card_id != null ? c.combat_card_id : c.cid) === Number(cid)) || null;
 }
 
 function targetVsFor(card, enemyIndex) {

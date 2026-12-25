@@ -83,6 +83,7 @@ internal static partial class GameStateReader
         };
 
         var handPayloads = hand.Select((card, index) => BuildHandCard(combatState, card, index)).ToArray();
+        TargetDamagePreview.Populate(hand, handPayloads, enemies);
         var lethalRisks = BuildLethalRisks(me.Creature, enemyPayloads);
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)
