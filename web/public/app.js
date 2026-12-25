@@ -5498,6 +5498,7 @@ let ancientHaloColor = '#9B9562';
 let ancientInkColor = '#27221C';
 let ancientIconKey = '';
 let ancientIconPending = false;
+let ancientIconPromise = null;
 let ancientIconLoaded = false;
 let ancientIconRetryAt = 0;
 
@@ -5521,12 +5522,13 @@ function loadAncientIcon() {
     ancientIconLoaded = false;
     ancientIconRetryAt = 0;
   }
-  if (ancientIconPending || ancientIconLoaded || Date.now() < ancientIconRetryAt) return;
+  if (ancientIconPending) return ancientIconPromise;
+  if (ancientIconLoaded || Date.now() < ancientIconRetryAt) return null;
   ancientIconPending = true;
   const requested = Number(state.run.act_id);
   const hasRequested = Number.isInteger(requested) && requested >= 0;
   const first = hasRequested ? requested : 0;
-  fetchAncientAct(first)
+  ancientIconPromise = fetchAncientAct(first)
     .then(async (data) => {
       if (!data) throw new Error('save unavailable');
       let actIndex = first;
@@ -5556,8 +5558,10 @@ function loadAncientIcon() {
     })
     .finally(() => {
       ancientIconPending = false;
+      ancientIconPromise = null;
       if (state) render();
     });
+  return ancientIconPromise;
 }
 
 /* 地图最上方的 Boss 节点在游戏里用的是当前 Boss 的专属头像，
@@ -6367,7 +6371,9 @@ function blitzNodeGlyph(n) {
     }
     const avatar = slug && ANCIENT_AVATAR_FILES[slug] ? iconUrl(ANCIENT_AVATAR_FILES[slug]) : '';
     if (avatar) return `<img class="node-icon" src="${avatar}" alt="${esc(roomLabel(type, true) || '先古之民')}" draggable="false" />`;
-    return nodeIcon('Ancient');
+    // 先古头像信息还在请求中时留空，不要先显示 nodeIcon('Ancient') 的兜底小点，避免“小点变成图标”的闪烁
+    if (ancientIconSrc || !ancientIconPending) return nodeIcon('Ancient');
+    return '';
   }
   if (type === 'Boss') {
     const id = String((state && state.run && state.run.boss_id) || '').toLowerCase();
@@ -8731,6 +8737,78 @@ async function waitBootFonts() {
   }
 }
 
+async function waitBootAncient(maxMs = 1500) {
+  if (!ancientIconPending || !ancientIconPromise) return;
+  await Promise.race([
+    ancientIconPromise.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, maxMs)),
+  ]);
+}
+
+function bootVisibleImages() {
+  const roots = ['topbar', 'relicbar', 'bottombar', 'app']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  if (!roots.length) return [];
+  const out = [];
+  for (const img of document.images) {
+    if (!img.getAttribute('src')) continue;
+    if (!roots.some((root) => root.contains(img))) continue;
+    const rect = img.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth) continue;
+    out.push(img);
+  }
+  return out;
+}
+
+async function waitBootImages(maxMs = 1600) {
+  const deadline = performance.now() + maxMs;
+  while (performance.now() < deadline) {
+    const left = deadline - performance.now();
+    if (left <= 0) break;
+    const imgs = bootVisibleImages();
+    if (!imgs.length) return;
+    const pending = imgs.filter((img) => !img.complete);
+    if (pending.length) {
+      await new Promise((resolve) => {
+        let remaining = pending.length;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(finish, Math.min(left, 150));
+        for (const img of pending) {
+          const onSettle = () => {
+            img.removeEventListener('load', onSettle);
+            img.removeEventListener('error', onSettle);
+            if (--remaining <= 0) finish();
+          };
+          img.addEventListener('load', onSettle);
+          img.addEventListener('error', onSettle);
+        }
+      });
+      continue;
+    }
+    const decodes = imgs
+      .filter((img) => img.naturalWidth > 0 && typeof img.decode === 'function')
+      .map((img) => img.decode().catch(() => {}));
+    if (decodes.length) {
+      const timeout = Math.min(Math.max(0, deadline - performance.now()), 200);
+      await Promise.race([
+        Promise.all(decodes),
+        new Promise((resolve) => setTimeout(resolve, timeout)),
+      ]);
+    }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const now = bootVisibleImages();
+    if (now.length === 0 || now.every((img) => img.complete)) return;
+  }
+}
+
 function revealBoot() {
   const splash = document.getElementById('bootSplash');
   if (splash) splash.remove();
@@ -8754,7 +8832,8 @@ function revealBoot() {
     if (!ASSET_MANIFEST) loadAssetManifest({});
     bootReady = true;
     render();
-    await waitBootFonts();
+    await Promise.all([waitBootFonts(), waitBootAncient()]);
+    await waitBootImages();
     revealBoot();
     refreshDirect(false);
     await localeReady;
@@ -8770,7 +8849,8 @@ function revealBoot() {
   bootStatePending = false;
   bootReady = true;
   render();
-  await waitBootFonts();
+  await Promise.all([waitBootFonts(), waitBootAncient()]);
+  await waitBootImages();
   revealBoot();
   startStream();
   scheduleFallback();
