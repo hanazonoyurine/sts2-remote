@@ -14,6 +14,7 @@
 
 ### 修复
 
+- 修复 iOS Safari 移动端「精简卡牌描述」下宽卡牌文字被系统自动放大（Text Autosizing）的问题：全局设置 `-webkit-text-size-adjust: 100%` 与 `text-size-adjust: 100%`，关闭自动字号调整，手牌字号统一按 CSS 设定渲染。
 - 修复游戏 `NBackButton.OnUnfocus` 的缩放目标 bug：原实现把悬停结束后的 scale 补间目标写成了 `_hoverScale`(1.05)，导致返回键首次悬停放大后不会缩回；Mod 通过 Harmony transpiler 将该处字段加载改为 `_downScale`(1.0)，保留原 0.5s Expo Out 回缩与描边淡出。
 - 修复暂停菜单左下角返回键显示：按游戏内实机还原位置与比例，按钮贴左边缘、左侧约 1/5 被视口裁掉，红色横幅与金色描边用同一 300×202 画布映射自动对齐，只在上/下/右侧露约 2px 金边；悬停 0.05 秒放大到 1.05 并淡入 `#F0B400` 描边（`plus-lighter` 加色混合，不支持时回退 `screen`），移出 0.5 秒回缩到 1.0 并淡出；按下 0.25 秒缩回 1.0，底图与箭头按游戏 `modulate Colors.Gray` 实测结果同步压暗到 75%（保留红色，不做灰度）、描边淡出。
 - 图标与原画卡框改为由 Mod 的 `/resources/manifest` + `/resources/asset` 按需从游戏 PCK 提取（内嵌 `resource-recipes.json`：1008 个 `icons/<name>`、71 个 `card-native/<name>`），`/data/assets` 新增 `resource_files` 映射，网页端图标/卡框/事件头像统一切到 API 加载；干净开源仓库 + 游戏 + Mod 即可显示全部图标与原画卡框，不再依赖本地静态游戏图片。

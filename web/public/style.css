@@ -96,6 +96,9 @@ html, body {
   color: var(--text);
   font: 14px/1.5 var(--font-game-ui);
   -webkit-tap-highlight-color: transparent;
+  /* 关闭 iOS Safari 的自动放大字号（Text Autosizing），避免宽卡牌的文字被单独放大 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* 外壳固定在视口内，只让 main 内部滚动，避免顶栏/底栏跟着整页滚动或回弹 */
