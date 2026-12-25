@@ -2289,26 +2289,227 @@ async function waitForState(predicate, timeoutMs, label) {
 const SCREEN_FADE_MS = 800;
 let screenFadeCleanupTimer = null;
 
-function screenFadeActive() {
-  const el = document.getElementById('screenFade');
-  return !!el && !el.hidden && el.classList.contains('fade-in-black');
+/* 角色专用过场贴图：与游戏 materials/transitions/*_transition_mat.tres 的映射一致 */
+const CHAR_TRANSITION_TEXTURES = {
+  IRONCLAD: 'ironclad',
+  SILENT: 'silent',
+  DEFECT: 'ironclad',
+  REGENT: 'ironclad',
+  NECROBINDER: 'necrobinder',
+  FOOL: 'ironclad',
+};
+const TRANSITION_VS = `attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+const TRANSITION_FS = `precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform float uThreshold;
+uniform float uTexAspect;
+uniform float uViewAspect;
+void main() {
+  // 竖屏/宽屏都保持过渡图原始比例：等比铺满并居中裁切，避免横图被压扁
+  vec2 uv = vUv;
+  if (uViewAspect > uTexAspect) {
+    uv.y = (uv.y - 0.5) * (uTexAspect / uViewAspect) + 0.5;
+  } else {
+    uv.x = (uv.x - 0.5) * (uViewAspect / uTexAspect) + 0.5;
+  }
+  float falloff = 1.0 - texture2D(uTex, uv).r;
+  float remap = mix(-0.1, 1.1, uThreshold);
+  float a = step(falloff, remap);
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`;
+const transitionImageCache = new Map();
+let transitionGLState = null;
+
+function characterTransitionTexture(st) {
+  const runChar = st && st.run && st.run.character_id;
+  const savedChar = st && st.saved_run && st.saved_run.character_id;
+  const cid = String(runChar || savedChar || '').toUpperCase();
+  return CHAR_TRANSITION_TEXTURES[cid] || '';
 }
 
-function screenFadeToBlack() {
+function loadTransitionImage(texName) {
+  if (!texName) return Promise.resolve(null);
+  if (transitionImageCache.has(texName)) return transitionImageCache.get(texName);
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    const done = () => resolve(img);
+    img.onload = () => {
+      if (typeof img.decode === 'function') img.decode().then(done).catch(done);
+      else done();
+    };
+    img.onerror = () => resolve(null);
+    img.src = 'api/resources/asset?key=' + encodeURIComponent('images/ui/transitions/' + texName + '_transition');
+  }).then((img) => {
+    if (!img) transitionImageCache.delete(texName);
+    return img;
+  });
+  transitionImageCache.set(texName, p);
+  return p;
+}
+
+function preloadCharacterTransition() {
+  const texName = characterTransitionTexture(state);
+  if (texName) loadTransitionImage(texName);
+}
+
+function screenFadeActive() {
+  const el = document.getElementById('screenFade');
+  return !!el && !el.hidden && (
+    el.classList.contains('fade-in-black')
+    || el.classList.contains('holding-black')
+    || el.classList.contains('webgl')
+  );
+}
+
+function transitionCompileShader(gl, type, source) {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function getTransitionGL(canvas) {
+  if (transitionGLState && transitionGLState.canvas === canvas && !transitionGLState.gl.isContextLost()) {
+    return transitionGLState;
+  }
+  const gl = canvas.getContext('webgl', {
+    alpha: true, premultipliedAlpha: true, antialias: false,
+    depth: false, stencil: false, powerPreference: 'low-power',
+  });
+  if (!gl) return null;
+  const vs = transitionCompileShader(gl, gl.VERTEX_SHADER, TRANSITION_VS);
+  const fs = transitionCompileShader(gl, gl.FRAGMENT_SHADER, TRANSITION_FS);
+  if (!vs || !fs) return null;
+  const program = gl.createProgram();
+  if (!program) return null;
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  const buffer = gl.createBuffer();
+  const texture = gl.createTexture();
+  if (!buffer || !texture) return null;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  transitionGLState = {
+    canvas, gl, program, buffer, texture,
+    posLoc: gl.getAttribLocation(program, 'aPos'),
+    uTex: gl.getUniformLocation(program, 'uTex'),
+    uThreshold: gl.getUniformLocation(program, 'uThreshold'),
+    uTexAspect: gl.getUniformLocation(program, 'uTexAspect'),
+    uViewAspect: gl.getUniformLocation(program, 'uViewAspect'),
+  };
+  return transitionGLState;
+}
+
+function screenFadeToBlackWebGL(el, img) {
+  const canvas = document.getElementById('screenFadeCanvas');
+  if (!canvas || !img) return null;
+  const state = getTransitionGL(canvas);
+  if (!state) return null;
+  const { gl, program, buffer, texture, posLoc, uTex, uThreshold, uTexAspect, uViewAspect } = state;
+  try {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.max(1, Math.round(window.innerWidth * dpr));
+    const ch = Math.max(1, Math.round(window.innerHeight * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(uTex, 0);
+    gl.uniform1f(uTexAspect, (img.naturalWidth || 2560) / (img.naturalHeight || 1200));
+    gl.uniform1f(uViewAspect, cw / ch);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+    const draw = (threshold) => {
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(uThreshold, threshold);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    draw(0);
+    el.classList.add('webgl', 'fade-in-black');
+    return new Promise((resolve) => {
+      let startedAt = 0;
+      const step = (now) => {
+        if (!startedAt) startedAt = now;
+        const p = Math.min(1, (now - startedAt) / SCREEN_FADE_MS);
+        draw(p);
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else {
+          // 动画结束后无缝切回纯黑 CSS 遮罩，避免长时间保留 WebGL 画面
+          el.classList.remove('webgl', 'fade-in-black');
+          el.classList.add('holding-black');
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
+  } catch (e) {
+    console.warn('[transition] 角色专用过场失败，回退纯黑淡入', e);
+    el.classList.remove('webgl', 'fade-in-black');
+    return null;
+  }
+}
+
+function screenFadeToBlack(transitionImg) {
   const el = document.getElementById('screenFade');
   if (!el) return Promise.resolve();
   if (screenFadeCleanupTimer) {
     clearTimeout(screenFadeCleanupTimer);
     screenFadeCleanupTimer = null;
   }
-  el.classList.remove('fade-in-black', 'fade-out-black');
+  el.classList.remove('fade-in-black', 'fade-out-black', 'holding-black', 'webgl');
   el.hidden = false;
-  // 先固定在完全透明，强制一帧后再按游戏读档的节奏线性渐黑
+  el.style.transition = 'none';
+  el.style.opacity = '';
+  el.style.pointerEvents = '';
+  void el.offsetWidth;
+  el.style.transition = '';
+  if (transitionImg) {
+    const glRun = screenFadeToBlackWebGL(el, transitionImg);
+    if (glRun) return glRun;
+    el.classList.remove('fade-in-black', 'fade-out-black', 'holding-black', 'webgl');
+  }
+  // 回退：纯黑线性渐入
   el.style.transition = 'none';
   el.style.opacity = '0';
+  el.style.pointerEvents = 'auto';
   void el.offsetWidth;
   el.style.transition = '';
   el.style.opacity = '';
+  el.style.pointerEvents = '';
   el.classList.add('fade-in-black');
   return sleepMs(SCREEN_FADE_MS);
 }
@@ -2316,15 +2517,22 @@ function screenFadeToBlack() {
 function screenFadeFromBlack() {
   const el = document.getElementById('screenFade');
   if (!el || el.hidden) return;
-  if (!el.classList.contains('fade-in-black') && !el.classList.contains('fade-out-black')) return;
+  const hadClass = el.classList.contains('fade-in-black')
+    || el.classList.contains('fade-out-black')
+    || el.classList.contains('holding-black')
+    || el.classList.contains('webgl');
+  if (!hadClass) return;
   // 从当前全黑状态按游戏 FadeIn 的曲线（0.8s Cubic Ease In）淡出
-  el.classList.remove('fade-in-black');
+  el.classList.remove('fade-in-black', 'holding-black', 'webgl');
   el.classList.add('fade-out-black');
   if (screenFadeCleanupTimer) clearTimeout(screenFadeCleanupTimer);
   screenFadeCleanupTimer = setTimeout(() => {
     screenFadeCleanupTimer = null;
     el.hidden = true;
-    el.classList.remove('fade-out-black');
+    el.classList.remove('fade-out-black', 'holding-black', 'webgl');
+    el.style.transition = '';
+    el.style.opacity = '';
+    el.style.pointerEvents = '';
   }, SCREEN_FADE_MS + 80);
 }
 
@@ -2355,8 +2563,17 @@ async function quickLoad() {
       actionPayload = { action: 'quick_sl' };
     }
 
+    const transTex = characterTransitionTexture(st);
+    let transitionImg = null;
+    if (transTex) {
+      transitionImg = await Promise.race([
+        loadTransitionImage(transTex),
+        sleepMs(350).then(() => null),
+      ]);
+    }
+
     fadeStarted = true;
-    await screenFadeToBlack();
+    await screenFadeToBlack(transitionImg);
     const r = await postAction(actionPayload);
     pushLog(actionPayload.action + ' → ' + (r.status || 'ok'), 'ok');
     const loaded = await waitForState((s) => !!s.run && s.screen !== 'MAIN_MENU' && s.screen !== 'UNKNOWN', 25000, '读档进入对局');
@@ -3819,6 +4036,7 @@ function renderProfileModal() {
 
 function render() {
   if (!bootReady) return;
+  preloadCharacterTransition();
   renderHud();
   renderProfileModal();
   renderGameBar();

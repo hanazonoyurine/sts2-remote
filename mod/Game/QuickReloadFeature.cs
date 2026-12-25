@@ -267,8 +267,16 @@ internal static class QuickReloadFeature
             RunState newState = RunState.FromSerializable(saved);
             Log.Info($"{LogPrefix} Quick SL: reloading run (reloads -> {saved.NumReloads + 1}, preFinishedRoom={saved.PreFinishedRoom != null}).");
 
-            // 3) 黑屏过渡（与 Save & Quit 相同的淡出，暂停菜单开着也能正常走）。
-            await game.Transition.FadeOut(0.8f);
+            // 3) 角色专用黑屏过渡（与主菜单 Continue 相同：传当前角色的 CharacterSelectTransitionPath）。
+            var transitionPath = newState.Players.FirstOrDefault()?.Character?.CharacterSelectTransitionPath;
+            if (!string.IsNullOrEmpty(transitionPath))
+            {
+                await game.Transition.FadeOut(0.8f, transitionPath);
+            }
+            else
+            {
+                await game.Transition.FadeOut(0.8f);
+            }
 
             // 4) 只清内存里的对局状态；CleanUp 内部 ShouldSave=false，不会再覆盖存档。
             NRunMusicController.Instance?.StopMusic();

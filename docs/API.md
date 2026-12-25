@@ -32,7 +32,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health` | 服务状态、Mod/游戏/API 版本、监听地址与 `capabilities`。`status=ready` 表示 API 可用。 |
-| GET | `/state` | 完整状态包，顶层含 `screen`、`session`、`in_combat`、`turn`、`actions`、`combat`、`run`、`map`、`shop`、`selection`、`relic_selection`、`character_select`、`timeline`、`singleplayer_menu`、`unlock`、`chest`、`event`、`crystal_sphere`、`rest`、`reward`、`bundles`、`capstone`、`pause_menu`、`modal`、`game_over`、`window` 等；多人字段当前为 `null`。 |
+| GET | `/state` | 完整状态包，顶层含 `screen`、`session`、`in_combat`、`turn`、`actions`、`combat`、`run`、`map`、`shop`、`selection`、`relic_selection`、`character_select`、`timeline`、`singleplayer_menu`、`saved_run`、`unlock`、`chest`、`event`、`crystal_sphere`、`rest`、`reward`、`bundles`、`capstone`、`pause_menu`、`modal`、`game_over`、`window` 等；多人字段当前为 `null`。`saved_run` 仅在主菜单存在可继续存档时为 `{ "character_id": "..." }`（来自主菜单缓存的读档结果，主菜单下 `run` 为 `null`），其余情况为 `null`。 |
 | GET | `/state?view=compact` | 紧凑状态视图，省略重型牌堆/预览字段，适合轮询。 |
 | GET | `/snapshot` | 同一调用返回 `{ state, actions }`；`state` 为紧凑视图，`actions` 为当前动作描述符数组（不另发 `/actions` 也可立即收到状态与可用动作）。 |
 | GET | `/actions` | 当前屏幕的动作清单：`{ screen, actions, descriptors, available }`；`actions` 与 `descriptors` 相同，`available` 为动作名数组。 |

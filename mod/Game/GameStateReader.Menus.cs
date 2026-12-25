@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.addons.mega_text;
 using Sts2Remote.Core;
 
@@ -25,6 +26,8 @@ internal static partial class GameStateReader
         typeof(RunState).Assembly.GetType("MegaCrit.Sts2.Core.Nodes.Screens.Dread.NDreadScreen");
     private static readonly PropertyInfo? BlitzLobbyProperty = BlitzScreenType?.GetProperty("Lobby");
     private static readonly PropertyInfo? DreadLobbyProperty = DreadScreenType?.GetProperty("Lobby");
+    private static readonly FieldInfo? MainMenuReadRunSaveResultField =
+        typeof(NMainMenu).GetField("_readRunSaveResult", BindingFlags.Instance | BindingFlags.NonPublic);
 
     private static readonly (string Mode, string NodePath)[] SingleplayerModeButtonPaths =
     {
@@ -151,6 +154,45 @@ internal static partial class GameStateReader
             _ => submenu.GetNodeOrNull<NButton>("%StandardButton") ?? submenu.GetNodeOrNull<NButton>("StandardButton")
         };
         return button != null && GodotObject.IsInstanceValid(button) && button.IsEnabled && button.IsVisibleInTree() ? button : null;
+    }
+
+    /// <summary>
+    /// 主菜单没有进行中的 RunState（回主菜单时 RunManager 已 CleanUp），
+    /// 从主菜单缓存的存档读取结果里补出上次存档的角色，供网页端读档转场选择角色专用过渡图。
+    /// </summary>
+    public static Dictionary<string, object?>? BuildSavedRunPayload(IScreenContext? currentScreen)
+    {
+        if (currentScreen is not NMainMenu mainMenu || !GodotObject.IsInstanceValid(mainMenu) || !mainMenu.IsVisibleInTree())
+        {
+            return null;
+        }
+        try
+        {
+            var readResult = MainMenuReadRunSaveResultField?.GetValue(mainMenu);
+            if (readResult == null)
+            {
+                return null;
+            }
+            var success = readResult.GetType().GetProperty("Success")?.GetValue(readResult) is true;
+            var saveData = readResult.GetType().GetProperty("SaveData")?.GetValue(readResult) as SerializableRun;
+            if (!success || saveData?.Players == null || saveData.Players.Count == 0)
+            {
+                return null;
+            }
+            var characterId = saveData.Players[0]?.CharacterId?.Entry ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(characterId))
+            {
+                return null;
+            }
+            return new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["character_id"] = characterId
+            };
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static Dictionary<string, object?>? BuildSingleplayerMenuPayload(IScreenContext? currentScreen)

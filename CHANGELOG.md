@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 网页端快速读档/继续当前局改为还原游戏角色专用纹理过场：按 `state.run.character_id`（主菜单取 `/state` 新增的 `saved_run.character_id`）映射 `ironclad` / `silent` / `necrobinder` 过渡贴图，用 WebGL 还原 `texture_transition` 的 0.8 秒线性渐黑，竖屏与宽屏按等比铺满居中裁切避免过渡图变形；渐黑结束后切回纯黑 CSS 遮罩，淡出仍按 `FadeIn` 的 0.8 秒 Cubic Ease In；角色/贴图/WebGL 不可用时自动回退原纯黑淡入淡出。渲染时预加载当前角色过渡图，Mod `quick_sl` 也改为传 `CharacterSelectTransitionPath` 的角色专用过渡（与主菜单 Continue 一致）。
+- Mod `/state` 新增 `saved_run` 字段（主菜单下为 `{ "character_id": ... }`，从主菜单缓存的存档读取结果得到），供网页端在继续当前局时选用角色过渡图；无存档或旧 Mod 未提供时为 `null`。
 - Mod 新增暂停菜单动作 `open_pause_menu`、`close_pause_menu`，`/state` 新增 `pause_menu` 字段（`open`、`title`、`page`、`page_type`、`is_root`、各按钮 `can_*` 可用性与 `buttons` 列表）；暂停菜单打开时 `screen=PAUSE_MENU`，确认弹窗叠加时 `screen=MODAL` 且 `pause_menu.open=true`，并支持在暂停菜单内执行 `abandon_run`、`save_and_quit`、`quick_sl`。
 - 网页端还原游戏暂停菜单：对局内顶栏齿轮改为调用 `open_pause_menu`，显示 85% 黑遮罩、金色「已暂停」标题、`reward_item_button` 按钮（继续/设置/百科大全/放弃/保存并退出/快速 SL，放弃按钮偏红）与左下角返回箭头；暂停期间底层保留暂停前的游戏界面，顶栏/底栏隐藏。
 - 暂停菜单「设置」叠开现有游戏风格设置弹窗；「放弃」显示游戏 `popup_vertical` 风格的确认弹窗（读取 `modal` 的标题、正文与按钮文本）；「百科大全」基于 `/data/cards`、`/data/relics`、`/data/potions` 提供网页版分类图鉴与实时搜索。

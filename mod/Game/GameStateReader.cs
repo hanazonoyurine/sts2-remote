@@ -54,6 +54,7 @@ internal static partial class GameStateReader
         var chest = BuildChestPayload(screenContext);
         var modal = BuildModalPayload();
         var gameOver = BuildGameOverPayload(screenContext, runState);
+        var savedRun = BuildSavedRunPayload(screenContext);
         var singleplayerMenu = BuildSingleplayerMenuPayload(screenContext);
         var characterSelect = BuildCharacterSelectPayload(screenContext);
         var timeline = BuildTimelinePayload(screenContext);
@@ -94,6 +95,7 @@ internal static partial class GameStateReader
             ["character_select"] = characterSelect,
             ["timeline"] = timeline,
             ["singleplayer_menu"] = singleplayerMenu,
+            ["saved_run"] = savedRun,
             ["unlock"] = unlock,
             ["chest"] = chest,
             ["event"] = eventPayload,

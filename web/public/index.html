@@ -16,7 +16,7 @@
     }
     #bootSplash.hide { opacity: 0; pointer-events: none; }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261225-blackfade" />
+  <link rel="stylesheet" href="./style.css?v=20261225-chartrans" />
 </head>
 <body>
   <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
@@ -41,8 +41,8 @@
   <main id="app"></main>
 
   <div id="bootSplash" aria-hidden="true"></div>
-  <!-- 通用黑屏转场遮罩：快速读档时先渐黑，加载完成后再淡出 -->
-  <div id="screenFade" class="screen-fade" hidden aria-hidden="true"></div>
+  <!-- 通用黑屏转场遮罩：快速读档时先用角色专用遮罩渐黑，加载完成后再淡出 -->
+  <div id="screenFade" class="screen-fade" hidden aria-hidden="true"><canvas id="screenFadeCanvas" aria-hidden="true"></canvas></div>
 
   <footer class="gamebar bottombar" id="bottombar" hidden></footer>
 
@@ -75,6 +75,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261225-blackfade"></script>
+  <script src="./app.js?v=20261225-chartrans"></script>
 </body>
 </html>
