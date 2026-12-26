@@ -42,6 +42,8 @@
 
 地图对象 `map` 除 `nodes`/`available_nodes`/坐标外，还包含 `traveled_color`、`untraveled_color`、`bg_color`（当前幕 `ActModel` 的地图配色）与 `visited_path`（已走节点坐标序列），供网页端按游戏原版 `map_dot` 点阵绘制连线并区分已走/未走路径。
 
+`run.relics[]` 每项包含 `index`、`relic_id`、`name`、`description`、`stack`、`is_melted`、`is_used_up` 与 `status`（`normal` / `active` / `disabled`）；`status=disabled` 对应原版 `RelicStatus.Disabled`（失效遗物，如已消费过的巨口储蓄罐、已用完的带翼靴等），`is_used_up` 对应原版 `RelicModel.IsUsedUp`，网页端据此显示原版灰度压暗视觉与「这件遗物已经用完。」提示。
+
 动作描述符字段：`name`、`requires_target`、`requires_index`、`requires_coordinates`、`requires_tool`。调用 `POST /action` 前应读取 `/actions` 或 `/snapshot` 的 `actions`，只执行当前屏幕声明为可用的动作。
 
 ## 动作接口

@@ -16,6 +16,8 @@
 
 ### 修复
 
+- 补上失效遗物效果（如已花过钱的「巨口储蓄罐」）：Mod `/state` 的 `run.relics[]` 新增 `status` 与 `is_used_up`；网页端顶栏遗物栏对 `status=disabled` 的图标应用原版 `relic.gdshader` 灰度化并乘 `#808080` 压暗（弹窗图标同步），`is_used_up` 时悬停提示与遗物弹窗按原版 `gameplay_ui.RELIC_USED_UP` 在描述前显示红字「这件遗物已经用完。」，弹窗元信息补上「已失效」。
+
 - 网页端 `[jitter]` 文字抖动还原原版 `RichTextJitter`：从固定 ±2px 圆形 CSS 关键帧改为逐字按原版参数采样 Perlin 8 层 fBm 噪声（gain 0.8，X/Y 种子分别为 `(index+1)*131`、`(index+1)*737`，时间 `elapsed*600` 对应默认 `frequency=0.01` 即 `t*6`），位移幅度按原版事件描述字号换算为 `3/26em`（随事件/卡牌/提示框实际字号缩放），由 `requestAnimationFrame` 写入 `transform: translate(...em)`；`prefers-reduced-motion` 下停用并清除位移，无抖动字符时自动停止循环，修复「废旧武器」等抖动幅度偏大、所有字沿同一关键帧摆动的问题。
 - 网页端顶栏当前 Boss 图标还原原版 `NTopBarBossIcon` 双层结构：使用游戏原版 85×85 的 `run_history/<boss_id>_boss.png` 头像与 `_outline.png` 轮廓图，统一放进 22×22（原版 44×44 的 0.5 倍）`KeepAspectCentered` 框；轮廓层在头像下层，按原版 `modulate = Color(0, 0, 0, 0.176471)` 染黑并保持 17.65% 透明度，补齐 Boss 图标周围一圈淡黑描边/阴影；资源缺失时回退原裁剪版 `boss_*.png`。
 - 地图连线还原游戏原版点阵：网页地图改用 `NMapScreen.CreatePath` 同款 `map_dot` 贴图沿节点连线等距盖点（按 50% 缩放，位置/角度/翻转确定性抖动），不再画规整 SVG 虚线，也移除了绿色可选路径高亮（只保留可选节点呼吸）；Mod `map` 新增 `traveled_color`、`untraveled_color`、`bg_color`、`visited_path`，已走路径在深色网页界面用同幕 `bg_color` 提亮区分，未走路径沿用 `untraveled_color`。

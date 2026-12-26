@@ -201,6 +201,10 @@ body {
   transition: transform .12s ease;
   transform-origin: center;
 }
+/* 失效遗物：原版 relic.gdshader 的 is_used=1 将 RGB 转灰度，再由图标 Modulate #808080 压暗一半 */
+.relicbar .relic.disabled img {
+  filter: grayscale(1) brightness(.502) drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
+}
 .relicbar .relic:hover img,
 .relicbar .relic:focus-visible img { transform: scale(1.25); }
 /* 有 DisplayAmount 的遗物在右下角显示计数 */
@@ -2339,6 +2343,7 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
   border-bottom: 1px solid var(--line);
 }
 .relicmodal-head img { width: 40px; height: 40px; object-fit: contain; flex: 0 0 auto; }
+.relicmodal-panel.disabled .relicmodal-head img { filter: grayscale(1) brightness(.502); }
 .relicmodal-head h3 {
   flex: 1 1 auto; min-width: 0; margin: 0;
   font-size: 15px; font-weight: 400;

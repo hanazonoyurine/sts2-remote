@@ -3649,11 +3649,12 @@ function renderRelicBar() {
     const iconSlug = relicIconSlug(r.relic_id);
     if (!iconSlug) return '';
     const name = esc(r.name || r.relic_id || '遗物');
-    const desc = relicResolveDescription(r);
+    const desc = relicStatusDescription(r, relicResolveDescription(r));
     const count = r.stack != null && Number.isFinite(Number(r.stack)) ? Number(r.stack) : null;
     const idx = r.index != null ? r.index : i;
     const relicUpper = String(r.relic_id || '').toUpperCase();
-  return `<div class="relic" data-relic-index="${idx}" role="button" tabindex="0" data-tip-kind="relic"${relicUpper ? ` data-tip-decl="relic:${esc(relicUpper)}"` : ''} data-tip-title="${name}" data-tip-desc="${esc(desc)}" aria-label="${name}"><img src="${iconUrl(`icons/relics/${iconSlug}.png`)}" alt="${name}" draggable="false" />${count != null ? `<span class="relic-count">${count}</span>` : ''}</div>`;
+    const disabled = relicIsDisabled(r) && !r.is_melted;
+  return `<div class="relic${disabled ? ' disabled' : ''}" data-relic-index="${idx}" role="button" tabindex="0" data-tip-kind="relic"${relicUpper ? ` data-tip-decl="relic:${esc(relicUpper)}"` : ''} data-tip-title="${name}" data-tip-desc="${esc(desc)}" aria-label="${name}"><img src="${iconUrl(`icons/relics/${iconSlug}.png`)}" alt="${name}" draggable="false" />${count != null ? `<span class="relic-count">${count}</span>` : ''}</div>`;
   }).join('');
   if (html !== lastRelicHtml) {
     if (hoverTipTarget && relicbarEl.contains(hoverTipTarget)) hideHoverTip();
@@ -4019,6 +4020,24 @@ function applyRelicDynamicVars(id, r, vars) {
   }
 }
 
+function relicIsDisabled(r) {
+  if (!r) return false;
+  return String(r.status || '').toLowerCase() === 'disabled' || r.is_used_up === true;
+}
+
+/* 原版 RelicModel.HoverTip：失效（用完/禁用）或融化时用 gameplay_ui 模板包住描述 */
+function relicStatusDescription(r, desc) {
+  const raw = String(desc || '');
+  if (!raw || !r) return raw;
+  if (r.is_melted) {
+    return t('RELIC_IS_MELTED', '[red]这个遗物已经融化。[/red]\n{description}').replace('{description}', raw);
+  }
+  if (relicIsDisabled(r) && r.is_used_up === true) {
+    return t('RELIC_USED_UP', '[red]这件遗物已经用完。[/red]\n{description}').replace('{description}', raw);
+  }
+  return raw;
+}
+
 function relicResolveDescription(r) {
   const raw = String((r && r.description) || '');
   if (!raw) return '';
@@ -4047,13 +4066,15 @@ function renderRelicModal() {
   const metaParts = [];
   if (count != null) metaParts.push(`计数 ×${count}`);
   if (r.is_melted) metaParts.push('已熔毁');
+  else if (relicIsDisabled(r)) metaParts.push('已失效');
   const meta = metaParts.length ? `<div class="relicmodal-meta">${esc(metaParts.join(' · '))}</div>` : '';
-  const descRaw = r.description ? relicResolveDescription(r) : '';
+  const descRaw = r.description ? relicStatusDescription(r, relicResolveDescription(r)) : '';
   const relicDeclId = String(r.relic_id || '').toUpperCase();
   const desc = r.description
     ? `<div class="relicmodal-desc" data-tip-keywords="${esc(descRaw)}"${relicDeclId ? ` data-tip-decl="relic:${esc(relicDeclId)}"` : ''}>${rich(descRaw)}</div>`
     : '<div class="relicmodal-empty">暂无描述</div>';
-  const html = `<div class="relicmodal-panel" role="dialog" aria-modal="true" aria-label="${name}">
+  const disabled = relicIsDisabled(r) && !r.is_melted;
+  const html = `<div class="relicmodal-panel${disabled ? ' disabled' : ''}" role="dialog" aria-modal="true" aria-label="${name}">
       <div class="relicmodal-head">
         ${icon}
         <h3>${name}</h3>

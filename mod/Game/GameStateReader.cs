@@ -234,7 +234,9 @@ internal static partial class GameStateReader
                     ["name"] = TryRead(() => relic.Title.GetFormattedText(), ""),
                     ["description"] = TryRead(() => relic.DynamicDescription?.GetRawText(), null),
                     ["stack"] = TryRead(() => relic.ShowCounter ? relic.DisplayAmount : (int?)null, null),
-                    ["is_melted"] = TryRead(() => relic.IsMelted, false)
+                    ["is_melted"] = TryRead(() => relic.IsMelted, false),
+                    ["is_used_up"] = TryRead(() => relic.IsUsedUp, false),
+                    ["status"] = TryRead(() => relic.Status.ToString().ToLowerInvariant(), "normal")
                 });
             }
             return relics.ToArray();
