@@ -1542,7 +1542,8 @@
   }
 
   function renderMainMenu() {
-    const acts = actionNamesOf(state).filter((a) => a !== 'switch_profile');
+    // open_character_select 是直通选角的 API 快捷动作，和「单人模式」子菜单入口重复，首页只保留后者
+    const acts = actionNamesOf(state).filter((a) => a !== 'switch_profile' && a !== 'open_character_select');
     const ordered = MAIN_MENU_ORDER.filter((a) => acts.includes(a)).concat(acts.filter((a) => !MAIN_MENU_ORDER.includes(a) && !PARAM_ACTIONS.has(a)));
     const profileId = Math.min(3, Math.max(1, Number(state.native_profile_id) || 1));
     const btns = [];

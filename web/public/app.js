@@ -5235,7 +5235,8 @@ function mainMenuOptionPayload(action) {
 function renderMainMenu() {
   const run = state.run;
   // 顶栏（含存档按钮）只在対局内显示，存档切换入口放在主菜单选项区
-  const acts = actionNamesOf(state).filter((a) => a !== 'switch_profile');
+  // open_character_select 是直通选角的 API 快捷动作，和「单人模式」子菜单入口重复，首页只保留后者
+  const acts = actionNamesOf(state).filter((a) => a !== 'switch_profile' && a !== 'open_character_select');
   const ordered = MAIN_MENU_ORDER.filter((a) => acts.includes(a))
     .concat(acts.filter((a) => !MAIN_MENU_ORDER.includes(a)));
   const profileId = Math.min(3, Math.max(1, Number(state.native_profile_id) || 1));
