@@ -3182,10 +3182,10 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
    坐标取自反编译的 character_select_screen.tscn / ascension_panel.tscn /
    char_select_button.tscn / back_button.tscn / confirm_button.tscn。 */
 @media (min-width: 900px) and (orientation: landscape) {
-  body.charsel-screen { max-width: none; box-shadow: none; }
-  body.charsel-screen main { padding: 0; overflow: hidden; }
+  body.charsel-screen[data-ui-mode="original"] { max-width: none; box-shadow: none; }
+  body.charsel-screen[data-ui-mode="original"] main { padding: 0; overflow: hidden; }
 
-  body.charsel-screen #app .char-select-screen.panel {
+  body.charsel-screen[data-ui-mode="original"] #app .char-select-screen.panel {
     --u: min(calc(100vw / 1920), calc(100vh / 1080));
     position: fixed;
     inset: 0;
@@ -3198,11 +3198,11 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     pointer-events: none;
     overflow: hidden;
   }
-  .char-select-screen > * { pointer-events: auto; }
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen > * { pointer-events: auto; }
 
   /* 信息面板：InfoPanel 锚中心 offset(-664,-195)~(-138,239) 即 526×434；
      九宫格底图四周外扩 (-87,-24,+87,-56) → 700×354，patch_margin 42，黑色 50% 叠加 */
-  .char-select-screen .cs-info-panel {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-panel {
     position: absolute;
     left: calc(50% - 751 * var(--u));
     top: calc(50% - 219 * var(--u));
@@ -3210,14 +3210,14 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     height: calc(354 * var(--u));
     pointer-events: none;
   }
-  .char-select-screen .cs-info-panel::before {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-panel::before {
     content: '';
     position: absolute;
     inset: 0;
     background: rgba(0, 0, 0, .45);
     border-radius: calc(10 * var(--u));
   }
-  .char-select-screen .cs-info-panel.has-art::before {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-panel.has-art::before {
     background: transparent;
     border-radius: 0;
     border: 0;
@@ -3228,7 +3228,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     filter: brightness(0) opacity(.5);
   }
   /* VBox：相对 InfoPanel 偏移 (-13,-21)，575×380，垂直居中排布 */
-  .char-select-screen .cs-info-inner {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner {
     position: absolute;
     left: calc(74 * var(--u));
     top: calc(3 * var(--u));
@@ -3240,7 +3240,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     align-items: stretch;
     pointer-events: auto;
   }
-  body.charsel-screen #app .char-select-screen .cs-info-inner h3.char-select-title {
+  body.charsel-screen[data-ui-mode="original"] #app .char-select-screen .cs-info-inner h3.char-select-title {
     margin: 0;
     padding: 0;
     min-height: calc(140 * var(--u));
@@ -3258,21 +3258,21 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     paint-order: stroke fill;
     text-shadow: none;
   }
-  .char-select-screen .cs-info-inner .char-info {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info {
     display: flex;
     flex-direction: column;
     gap: 0;
     margin: 0;
   }
   /* HpGoldSpacer 高 20，HpGold 在 Spacer 内 offset_top -26、高 40、列间距 48 */
-  .char-select-screen .cs-info-inner .char-info-stats {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-stats {
     display: flex;
     align-items: center;
     gap: calc(48 * var(--u));
     height: calc(40 * var(--u));
     margin: calc(-26 * var(--u)) 0 calc(6 * var(--u));
   }
-  .char-select-screen .cs-info-inner .char-stat {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-stat {
     display: inline-flex;
     align-items: center;
     gap: calc(2 * var(--u));
@@ -3285,14 +3285,14 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     paint-order: stroke fill;
     text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 rgba(0, 0, 0, .25098);
   }
-  .char-select-screen .cs-info-inner .char-stat:nth-child(1) { color: #ff6464; }
-  .char-select-screen .cs-info-inner .char-stat:nth-child(2) { color: #efca51; }
-  .char-select-screen .cs-info-inner .char-stat img {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-stat:nth-child(1) { color: #ff6464; }
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-stat:nth-child(2) { color: #efca51; }
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-stat img {
     width: calc(40 * var(--u));
     height: calc(40 * var(--u));
     object-fit: contain;
   }
-  .char-select-screen .cs-info-inner .char-info-desc {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-desc {
     font-family: var(--font-game-ui);
     font-size: calc(24 * var(--u));
     line-height: 1.45;
@@ -3300,13 +3300,13 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 rgba(0, 0, 0, .25);
   }
   /* 初始遗物：64×64 图标（top 8），名称 (72,8)+margin_top 4，描述 (72,44)，宽 420 */
-  .char-select-screen .cs-info-inner .char-info-relic {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-relic {
     position: relative;
     height: calc(100 * var(--u));
     margin: 0;
     display: block;
   }
-  .char-select-screen .cs-info-inner .char-info-relic > img {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-relic > img {
     position: absolute;
     left: 0;
     top: calc(8 * var(--u));
@@ -3315,11 +3315,11 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     object-fit: contain;
     filter: drop-shadow(0 0 calc(2 * var(--u)) rgba(0, 0, 0, .55));
   }
-  .char-select-screen .cs-info-inner .char-info-relic.locked > img {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-relic.locked > img {
     opacity: .35;
     filter: grayscale(1);
   }
-  .char-select-screen .cs-info-inner .char-info-relic-name {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-relic-name {
     position: absolute;
     left: calc(72 * var(--u));
     top: calc(8 * var(--u));
@@ -3335,7 +3335,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     paint-order: stroke fill;
     text-shadow: calc(3 * var(--u)) calc(2 * var(--u)) 0 rgba(0, 0, 0, .25098);
   }
-  .char-select-screen .cs-info-inner .char-info-relic-desc {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .cs-info-inner .char-info-relic-desc {
     position: absolute;
     left: calc(72 * var(--u));
     top: calc(44 * var(--u));
@@ -3348,7 +3348,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
   }
 
   /* 角色按钮行：底部居中，按钮 100×148、间距 16，底边距屏底 58（ButtonContainer 154 高再居中 148） */
-  .char-select-screen .char-grid {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-grid {
     position: absolute;
     left: 50%;
     bottom: calc(58 * var(--u));
@@ -3360,7 +3360,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     margin: 0;
     pointer-events: auto;
   }
-  .char-select-screen .option.char-option {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option {
     position: relative;
     flex: 0 0 auto;
     display: block;
@@ -3376,12 +3376,12 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     transform-origin: 50% 50%;
     transition: transform .5s cubic-bezier(.16, 1, .3, 1);
   }
-  .char-select-screen .option.char-option:hover:not(.locked) {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option:hover:not(.locked) {
     transform: scale(1.1);
     transition-duration: .12s;
   }
   /* MarginContainer 边距 6/9/6/9 → 原画区 88×130 */
-  .char-select-screen .char-tile {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-tile {
     position: absolute;
     left: calc(6 * var(--u));
     top: calc(9 * var(--u));
@@ -3392,7 +3392,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     overflow: hidden;
     z-index: 1;
   }
-  .char-select-screen .char-tile .char-portrait {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-tile .char-portrait {
     position: absolute;
     left: 0;
     top: 0;
@@ -3408,32 +3408,32 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     filter: saturate(.2) brightness(.8);
     transition: filter .5s cubic-bezier(.16, 1, .3, 1);
   }
-  .char-select-screen .option.char-option:hover:not(.locked) .char-portrait,
-  .char-select-screen .option.char-option.selected .char-portrait {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option:hover:not(.locked) .char-portrait,
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.selected .char-portrait {
     filter: saturate(1) brightness(1.1);
   }
-  .char-select-screen .option.char-option.locked:hover .char-portrait {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.locked:hover .char-portrait {
     filter: saturate(.2) brightness(.8);
   }
   /* 文字/图标模式：选中用 CSS 金边近似（原版金框贴图只在原画模式加载） */
-  .char-select-screen .option.char-option.selected .char-tile {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.selected .char-tile {
     outline: calc(3 * var(--u)) solid rgba(240, 180, 41, .85);
     outline-offset: calc(1 * var(--u));
   }
   /* 原画模式：原版按钮遮罩裁剪原画（Icon 相对遮罩下移 3px）、原版阴影、选中金框、锁图标 */
-  body[data-ui-mode="original"] .char-select-screen .char-tile {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-tile {
     border-radius: 0;
     -webkit-mask: var(--cs-mask) center / 100% 100% no-repeat;
     mask: var(--cs-mask) center / 100% 100% no-repeat;
   }
-  body[data-ui-mode="original"] .char-select-screen .char-tile .char-portrait {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-tile .char-portrait {
     top: calc(3 * var(--u));
     height: calc(130 * var(--u));
   }
-  body[data-ui-mode="original"] .char-select-screen .option.char-option.selected .char-tile {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.selected .char-tile {
     outline: 0;
   }
-  body[data-ui-mode="original"] .char-select-screen .option.char-option::before {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option::before {
     content: '';
     position: absolute;
     left: calc(14 * var(--u));
@@ -3447,7 +3447,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     pointer-events: none;
   }
   /* 选中金框：OutlineLocal 贴图放大 (1.16, 1.06) 垫在头像后面，加法混合，alpha 0.35~1 呼吸 */
-  body[data-ui-mode="original"] .char-select-screen .option.char-option.selected::after {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.selected::after {
     content: '';
     position: absolute;
     left: calc(-7 * var(--u));
@@ -3465,7 +3465,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     0%, 100% { opacity: .3; }
     50% { opacity: .85; }
   }
-  .char-select-screen .char-tile-lock {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-tile-lock {
     position: absolute;
     left: calc(8 * var(--u));
     top: calc(22 * var(--u));
@@ -3479,7 +3479,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
 
   /* 进阶条：底部居中 offset(-317,-342)~(+317,-225) = 634×117；
      九宫格底图以面板中心为锚 (-301,-52.5)~(+299,+65.5) → 600×118，patch_margin 12 */
-  body.charsel-screen #app .char-select-screen .asc-panel {
+  body.charsel-screen[data-ui-mode="original"] #app .char-select-screen .asc-panel {
     position: absolute;
     left: calc(50% - 317 * var(--u));
     top: calc(100vh - 342 * var(--u));
@@ -3491,7 +3491,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     border-radius: 0;
     pointer-events: none;
   }
-  .char-select-screen .asc-panel::before {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-panel::before {
     content: '';
     position: absolute;
     left: calc(16 * var(--u));
@@ -3501,7 +3501,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     background: rgba(0, 0, 0, .45);
     border-radius: calc(8 * var(--u));
   }
-  .char-select-screen .asc-panel.has-art::before {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-panel.has-art::before {
     background: transparent;
     border-radius: 0;
     border: 0;
@@ -3512,7 +3512,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     filter: brightness(0) opacity(.5);
   }
   /* HBox 子项：左箭头 72×64 + 火焰 64×64 + 描述 500×64 + 右箭头 72×64，间距 8，整行居中 */
-  .char-select-screen .asc-row {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-row {
     position: absolute;
     left: 50%;
     top: 0;
@@ -3524,7 +3524,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     white-space: nowrap;
     pointer-events: auto;
   }
-  .char-select-screen .asc-arrow {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow {
     position: relative;
     flex: 0 0 auto;
     width: calc(72 * var(--u));
@@ -3535,7 +3535,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     border-radius: 0;
     cursor: pointer;
   }
-  .char-select-screen .asc-arrow img {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow img {
     position: absolute;
     left: 50%;
     top: calc(8 * var(--u));
@@ -3544,8 +3544,8 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     transform: translateX(-50%);
     object-fit: contain;
   }
-  .char-select-screen .asc-arrow:hover:not(:disabled) img { transform: translateX(-50%) scale(1.06); }
-  .char-select-screen .asc-badge {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow:hover:not(:disabled) img { transform: translateX(-50%) scale(1.06); }
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-badge {
     position: relative;
     flex: 0 0 auto;
     width: calc(64 * var(--u));
@@ -3553,7 +3553,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     display: block;
   }
   /* AscensionContainer 被 HBox 拉满面板高 117：火焰贴图 88×128 在 64×117 框内等比居中 → 64×93，相对面板顶 y≈18 */
-  .char-select-screen .asc-badge .asc-icon {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-badge .asc-icon {
     position: absolute;
     left: 0;
     top: calc(-8.5 * var(--u));
@@ -3561,13 +3561,13 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     height: calc(93 * var(--u));
     object-fit: contain;
   }
-  .char-select-screen .asc-badge .asc-icon.blitz {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-badge .asc-icon.blitz {
     left: calc(-5 * var(--u));
     top: calc(10 * var(--u));
     width: calc(71 * var(--u));
     height: calc(71 * var(--u));
   }
-  .char-select-screen .asc-level {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-level {
     position: absolute;
     left: calc(-2 * var(--u));
     right: calc(-2 * var(--u));
@@ -3587,11 +3587,11 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     text-shadow: calc(6 * var(--u)) calc(6 * var(--u)) 0 rgba(0, 0, 0, .25098);
     transform: none;
   }
-  .char-select-screen .asc-badge .asc-icon.blitz ~ .asc-level {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-badge .asc-icon.blitz ~ .asc-level {
     font-size: calc(28 * var(--u));
     transform: none;
   }
-  .char-select-screen .asc-info {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-info {
     flex: 0 0 auto;
     width: calc(500 * var(--u));
     height: calc(64 * var(--u));
@@ -3605,8 +3605,8 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     overflow: hidden;
     white-space: normal;
   }
-  .char-select-screen .asc-info-in { width: 100%; }
-  .char-select-screen .asc-info .rb {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-info-in { width: 100%; }
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-info .rb {
     font-family: var(--font-game-bold);
     font-size: calc(28 * var(--u));
     font-weight: 700;
@@ -3616,29 +3616,29 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
      返回键根节点锚左下(-40,-354)~(+160,-244)，确认键锚右下(-160,-354)~(+40,-244)，
      按钮按 --gbu = 1.5u 放大到接近游戏原始贴图尺寸，再按视口边缘裁切。
      可见横幅/箭头/对勾位置由通用 .game-back / .game-confirm 贴图映射自动得出。 */
-  .char-select-screen .char-actions {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions {
     display: block;
     margin: 0;
     position: static;
   }
-  .char-select-screen .char-actions-back,
-  .char-select-screen .char-actions-mid,
-  .char-select-screen .char-actions-confirm {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-back,
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-mid,
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-confirm {
     display: block;
     justify-self: auto;
   }
-  .char-select-screen .char-actions-back .game-back,
-  .char-select-screen .char-actions-confirm .game-confirm {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-back .game-back,
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-confirm .game-confirm {
     --gbu: calc(1.5 * var(--u));
     position: absolute;
     pointer-events: auto;
   }
-  .char-select-screen .char-actions-back .game-back {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-back .game-back {
     left: calc(-39.3 * var(--u));
     top: calc(100vh - 347 * var(--u));
     transform-origin: calc(19.3 * var(--u)) calc(33 * var(--u));
   }
-  .char-select-screen .char-actions-confirm .game-confirm {
+  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-confirm .game-confirm {
     right: calc(-32.3 * var(--u));
     top: calc(100vh - 347 * var(--u));
     transform-origin: calc(178.2 * var(--u)) calc(33 * var(--u));

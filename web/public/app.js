@@ -4401,8 +4401,8 @@ function render() {
   if (pauseActive && !pauseUnderlayState) return; // 刷新时暂停中且无底层状态：保留 sessionStorage 里的上一屏
   const uiState = (pauseActive && pauseUnderlayState) ? pauseUnderlayState : state;
   syncCharSelectBg(); // 原画模式下选角界面挂上角色 Spine 背景（其它模式/界面自动隐藏）
-  // 选角界面：宽屏时 style.css 的 @media 会切到游戏原版全屏舞台布局，离开选角立刻移除
-  document.body.classList.toggle('charsel-screen', uiState.screen === 'CHARACTER_SELECT');
+  // 选角界面：仅原画模式 + 宽屏时 style.css 会切到游戏原版全屏舞台布局；图标/文字模式保持普通居中面板
+  document.body.classList.toggle('charsel-screen', uiState.screen === 'CHARACTER_SELECT' && originalArtEnabled());
   const fn = RENDERERS[uiState.screen] || renderFallback;
   const html = fn(uiState);
   if (html === lastHtml) {
