@@ -97,6 +97,98 @@ const bottombarEl = document.getElementById('bottombar');
 const pauseMenuEl = document.getElementById('pauseMenu');
 const logEl = document.getElementById('log');
 
+/* ---------------- 通用弹层栈（对齐原版 NOverlayStack / NModalContainer） ----------------
+   所有页面级弹层统一登记在这里：
+   - 打开顺序即层级顺序，由 syncOverlayStack() 动态写入 z-index；后打开的永远盖在上面；
+   - 共享一个 #overlayBackstop 遮罩，0.3s 淡入到 85% 黑、关闭后 0.3s 淡出；
+   - 只有栈顶弹层可交互，下层弹层加 inert / aria-hidden，关闭栈顶后自动恢复；
+   - ESC / 返回统一由 closeTopOverlay() 关闭当前最上层，不再手写固定优先级。 */
+const OVERLAY_BASE_Z = 60;
+const overlayStack = [];
+const overlayDefs = [
+  { id: 'sheet', elId: 'sheet', close: () => closeSheet() },
+  { id: 'log', elId: 'logModal', close: () => toggleLog(false) },
+  { id: 'potion', elId: 'potionModal', close: () => closePotion() },
+  { id: 'profile', elId: 'profileModal', close: () => closeProfileModal() },
+  { id: 'relic', elId: 'relicModal', close: () => closeRelicModal() },
+  { id: 'upgrade', elId: 'upgradeModal', close: () => closeUpgradePreview() },
+  { id: 'pause', elId: 'pauseMenu', close: () => closePauseMenuLayer() },
+  { id: 'settings', elId: 'settingsMenu', close: () => { settingsOpen = false; renderGameBar(); } },
+];
+function syncOverlayStack() {
+  const openIds = [];
+  for (const def of overlayDefs) {
+    const el = document.getElementById(def.elId);
+    if (el && !el.hidden) openIds.push(def.id);
+  }
+  // 已关闭的弹层移出栈，清掉它身上的栈状态
+  for (let i = overlayStack.length - 1; i >= 0; i--) {
+    const id = overlayStack[i];
+    if (openIds.includes(id)) continue;
+    overlayStack.splice(i, 1);
+    const def = overlayDefs.find((d) => d.id === id);
+    const el = def && document.getElementById(def.elId);
+    if (el) {
+      el.inert = false;
+      el.removeAttribute('aria-hidden');
+      el.style.removeProperty('z-index');
+    }
+  }
+  // 新打开的弹层压到栈顶
+  for (const id of openIds) {
+    if (!overlayStack.includes(id)) overlayStack.push(id);
+  }
+  overlayDefs.forEach((def) => {
+    const idx = overlayStack.indexOf(def.id);
+    const el = document.getElementById(def.elId);
+    if (!el || idx < 0) return;
+    el.style.zIndex = String(OVERLAY_BASE_Z + idx * 2);
+    const isTop = idx === overlayStack.length - 1;
+    el.inert = !isTop;
+    if (isTop) el.removeAttribute('aria-hidden');
+    else el.setAttribute('aria-hidden', 'true');
+  });
+  const backstop = document.getElementById('overlayBackstop');
+  if (backstop) {
+    if (overlayStack.length) {
+      backstop.style.zIndex = String(OVERLAY_BASE_Z + (overlayStack.length - 1) * 2 - 1);
+      backstop.classList.add('show');
+    } else {
+      backstop.classList.remove('show');
+      backstop.style.removeProperty('z-index');
+    }
+  }
+  // 弹层打开期间底层页面整体不可交互/不可聚焦，关闭最后一层后恢复
+  const pageLocked = overlayStack.length > 0;
+  ['topbar', 'bottombar', 'relicbar', 'app'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.inert = pageLocked;
+  });
+}
+function closeTopOverlay() {
+  syncOverlayStack();
+  const id = overlayStack[overlayStack.length - 1];
+  if (!id) return false;
+  const def = overlayDefs.find((d) => d.id === id);
+  if (!def) return false;
+  def.close();
+  syncOverlayStack();
+  return true;
+}
+function closePauseMenuLayer() {
+  if (!state || !pauseMenuActive()) return;
+  if (state.screen === 'MODAL') {
+    if (state.modal && state.modal.can_dismiss && !busy) act({ action: 'dismiss_modal' });
+    return;
+  }
+  if (pausePage === 'compendium') {
+    pausePage = null; compendiumQuery = ''; lastPauseHtml = '';
+    renderPauseMenu();
+    return;
+  }
+  if (has('close_pause_menu') && !busy) act({ action: 'close_pause_menu' });
+}
+
 /* ---------------- 本地化 ---------------- */
 /* 文案与静态数据全部由 Mod 的 /data/* 接口提供，网页只负责渲染。 */
 let LOCALE = Object.create(null);
@@ -3139,6 +3231,7 @@ function renderSettingsMenu() {
     if (!el.hidden) el.hidden = true;
     if (el.innerHTML) el.innerHTML = '';
     lastSettingsMenuHtml = '';
+    syncOverlayStack();
     return;
   }
   const { btnCls, act, label, dis } = gamePowerButton();
@@ -3169,6 +3262,7 @@ function renderSettingsMenu() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
 }
 
 function compendiumMeta(kind, it) {
@@ -3234,6 +3328,7 @@ function renderPauseMenu() {
     lastPauseHtml = '';
     pausePage = null;
     compendiumQuery = '';
+    syncOverlayStack();
     return;
   }
   let html = '';
@@ -3316,6 +3411,7 @@ function renderPauseMenu() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
   if (state.screen !== 'MODAL' && pausePage === 'compendium' && compendiumCache[compendiumTab]) applyCompendiumFilter();
 }
 
@@ -3732,6 +3828,7 @@ function closeRelicModal() {
   lastRelicModalHtml = null;
   const el = document.getElementById('relicModal');
   if (el) { el.hidden = true; el.innerHTML = ''; }
+  syncOverlayStack();
 }
 
 const RELIC_STAR_ICON = '[img]res://images/packed/sprite_fonts/star_icon.png[/img]';
@@ -4108,6 +4205,7 @@ function renderRelicModal() {
   if (!relicOpen) {
     el.hidden = true;
     el.innerHTML = '';
+    syncOverlayStack();
     return;
   }
   const r = relicAt(relicOpen.index);
@@ -4127,7 +4225,7 @@ function renderRelicModal() {
     ? `<div class="relicmodal-desc" data-tip-keywords="${esc(descRaw)}"${relicDeclId ? ` data-tip-decl="relic:${esc(relicDeclId)}"` : ''}>${rich(descRaw)}</div>`
     : '<div class="relicmodal-empty">暂无描述</div>';
   const disabled = relicIsDisabled(r) && !r.is_melted;
-  const html = `<div class="relicmodal-panel${disabled ? ' disabled' : ''}" role="dialog" aria-modal="true" aria-label="${name}">
+  const html = `<div class="relicmodal-panel game-dialog${disabled ? ' disabled' : ''}" role="dialog" aria-modal="true" aria-label="${name}">
       <div class="relicmodal-head">
         ${icon}
         <h3>${name}</h3>
@@ -4140,6 +4238,7 @@ function renderRelicModal() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
 }
 
 function renderHud() {
@@ -4310,6 +4409,7 @@ function closeProfileModal() {
     el.hidden = true;
     el.innerHTML = '';
   }
+  syncOverlayStack();
 }
 
 function renderProfileModal() {
@@ -4320,6 +4420,7 @@ function renderProfileModal() {
     if (!el.hidden) { el.hidden = true; }
     if (el.innerHTML) el.innerHTML = '';
     lastProfileModalHtml = null;
+    syncOverlayStack();
     return;
   }
   const cur = Math.min(3, Math.max(1, Number(state.native_profile_id) || 1));
@@ -4336,7 +4437,7 @@ function renderProfileModal() {
       <span class="d">${isCur ? '当前' : '›'}</span>
     </div>`;
   }).join('');
-  const html = `<div class="profilemodal-panel" role="dialog" aria-modal="true" aria-label="切换存档">
+  const html = `<div class="profilemodal-panel game-dialog" role="dialog" aria-modal="true" aria-label="切换存档">
     <div class="profilemodal-head">
       <h3>切换存档</h3>
       <button class="ghost profilemodal-x" data-profile-close="1" aria-label="关闭">✕</button>
@@ -4348,6 +4449,7 @@ function renderProfileModal() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
 }
 
 /* ---------------- 返回/确认键出现动画 ----------------
@@ -4400,6 +4502,8 @@ function render() {
   renderUpgradeModal(); // 升级预览跟着状态刷新（选择完成后自动关）
   // 弹层/暂停菜单里的按钮可能走早退分支，先同步一次它们的出现动画
   syncGameButtonEntrance(false);
+  // 统一弹层栈：所有弹层渲染完后按当前可见状态刷新层级、共享遮罩和顶层可交互状态
+  syncOverlayStack();
   if (!state) {
     // 首次请求结束前不画读取中面板；刷新时沿用缓存内容，避免闪出别的文本
     if (bootStatePending) return;
@@ -8586,6 +8690,7 @@ function closeUpgradePreview() {
     el.hidden = true;
     el.innerHTML = '';
   }
+  syncOverlayStack();
 }
 
 function renderUpgradeModal() {
@@ -8594,6 +8699,7 @@ function renderUpgradeModal() {
   if (!upgradePreview) {
     el.hidden = true;
     el.innerHTML = '';
+    syncOverlayStack();
     return;
   }
   const sel = (state && state.selection) || {};
@@ -8604,7 +8710,7 @@ function renderUpgradeModal() {
   }
   upgradePreview.card = card;
   upgradePreview.after = upgradedCard(card);
-  const html = `<div class="upgrademodal-panel" role="dialog" aria-modal="true" aria-label="升级预览">
+  const html = `<div class="upgrademodal-panel game-dialog" role="dialog" aria-modal="true" aria-label="升级预览">
       <div class="upgrademodal-head">
         <h3>升级预览</h3>
         <button class="ghost upgrademodal-x" data-upgrade-cancel="1" aria-label="关闭">✕</button>
@@ -8629,6 +8735,7 @@ function renderUpgradeModal() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
 }
 
 function renderCardsView() {
@@ -8704,6 +8811,7 @@ function closePotion() {
   lastPotionHtml = null;
   const el = document.getElementById('potionModal');
   if (el) { el.hidden = true; el.innerHTML = ''; }
+  syncOverlayStack();
 }
 
 function renderPotionModal() {
@@ -8737,7 +8845,7 @@ function renderPotionModal() {
       </div>`;
   }
 
-  const html = `<div class="potionmodal-panel" role="dialog" aria-modal="true" aria-label="${pname}">
+  const html = `<div class="potionmodal-panel game-dialog" role="dialog" aria-modal="true" aria-label="${pname}">
       <div class="potionmodal-head">
         ${icon}
         <h3>${pname}</h3>
@@ -8750,6 +8858,7 @@ function renderPotionModal() {
     morphInnerHtml(el, html);
   }
   el.hidden = false;
+  syncOverlayStack();
 }
 
 function potionAct(payload) {
@@ -8811,6 +8920,7 @@ function closeSheet() {
   lastSheetMap = null;
   const el = document.getElementById('sheet');
   if (el) { el.hidden = true; el.innerHTML = ''; }
+  syncOverlayStack();
 }
 
 function toggleSheet(kind) {
@@ -8828,6 +8938,7 @@ function toggleLog(show) {
     renderLog();
     requestAnimationFrame(() => { logEl.scrollTop = logEl.scrollHeight; });
   }
+  syncOverlayStack();
 }
 
 function renderSheet() {
@@ -8835,6 +8946,7 @@ function renderSheet() {
   if (!el) return;
   if (!sheetOpen) {
     if (!el.hidden) { el.hidden = true; el.innerHTML = ''; }
+    syncOverlayStack();
     return;
   }
   // 快速模式地图常驻顶栏，不弹普通地图弹层（切模式/状态下残留下来的也收起）
@@ -8886,7 +8998,7 @@ function renderSheet() {
   }
 
   const titleCls = sheetOpen === 'map' ? ' class="center"' : '';
-  const html = `<div class="sheet-panel" role="dialog" aria-modal="true">
+  const html = `<div class="sheet-panel game-dialog" role="dialog" aria-modal="true">
       <div class="sheet-head">
         <h3${titleCls}>${esc(title)}</h3>
         <span class="sub">${esc(sub)}</span>
@@ -8909,6 +9021,7 @@ function renderSheet() {
   if (changed && sheetOpen === 'map' && lastSheetMap) {
     requestAnimationFrame(() => drawMapEdges(el.querySelector('.map'), lastSheetMap, 'sheet'));
   }
+  syncOverlayStack();
 }
 
 /* 文字/图标模式的牌组/牌堆/手牌列表：所有卡等高（描述固定三行），宽度在文字放得下的前提下尽量收窄。
@@ -9090,27 +9203,7 @@ app.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (profileModalOpen) { closeProfileModal(); return; }
-    if (upgradePreview) { closeUpgradePreview(); return; }
-    if (potionOpen) { closePotion(); return; }
-    if (relicOpen) { closeRelicModal(); return; }
-    if (settingsOpen) { settingsOpen = false; renderGameBar(); return; }
-    if (state && pauseMenuActive()) {
-      if (state.screen === 'MODAL') {
-        if (state.modal && state.modal.can_dismiss && !busy) act({ action: 'dismiss_modal' });
-        return;
-      }
-      if (pausePage === 'compendium') {
-        pausePage = null; compendiumQuery = ''; lastPauseHtml = '';
-        renderPauseMenu();
-        return;
-      }
-      if (has('close_pause_menu') && !busy) act({ action: 'close_pause_menu' });
-      return;
-    }
-    const logModal = document.getElementById('logModal');
-    if (logModal && !logModal.hidden) { toggleLog(false); return; }
-    if (sheetOpen) { closeSheet(); return; }
+    if (closeTopOverlay()) return;
     // 商店货架打开时按 Esc 等价于游戏里返回键：先关闭货架回到商人房间
     if (state && state.screen === 'SHOP' && state.shop && state.shop.is_open) {
       if (!busy && has('close_shop_inventory')) act({ action: 'close_shop_inventory' });

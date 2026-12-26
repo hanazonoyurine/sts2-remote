@@ -396,17 +396,45 @@ body {
 }
 body.mobile-ui .top.blitz-run .top-inner { padding: 0 14px; }
 body.mobile-ui .blitzmap { height: 40px; }
+/* ---------- 通用弹层栈（对齐 NOverlayStack / NModalContainer） ----------
+   - 所有弹层容器只负责铺满视口的居中布局，不再各自画遮罩；统一由 #overlayBackstop 绘制共享遮罩。
+   - 遮罩 0.3s 淡入到 85% 黑、关闭时 0.3s 淡出（同 ShowBackstop / HideBackstop）。
+   - 层级与「顶层唯一可交互」由 app.js 的 syncOverlayStack() 按打开顺序动态写入。 */
+.overlay-backstop {
+  position: fixed; inset: 0; z-index: 59;
+  background: #000;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .3s ease, visibility 0s linear .3s;
+}
+.overlay-backstop.show {
+  opacity: .85; visibility: visible; pointer-events: auto;
+  transition: opacity .3s ease;
+}
+.settings-menu, .pause-menu, .sheet, .logmodal, .potionmodal, .profilemodal, .relicmodal, .upgrademodal {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.settings-menu[hidden], .pause-menu[hidden], .sheet[hidden], .logmodal[hidden],
+.potionmodal[hidden], .profilemodal[hidden], .relicmodal[hidden], .upgrademodal[hidden] { display: none; }
+/* 通用居中弹窗面板：纯色底 + 描边 + 圆角 + 投影，各弹窗只覆盖自己的宽度/高度限制。 */
+.game-dialog {
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-backstop, .overlay-backstop.show { transition: none; }
+}
+
 /* 设置菜单：屏幕居中的弹窗，点遮罩或 Esc 关闭。挂在独立的 #settingsMenu（不属于顶栏），主菜单也能打开。
    弹窗底图用游戏通用垂直弹窗 popup_vertical（按 NSettingsScreenPopup 的 HSV h=.08/s=.4/v=1.2 近似着色），
-   选项底图用暂停菜单按钮 reward_item_button（NPauseMenuButton 常态 s=.8/v=.9，悬停 s/v=1.1 且文字变金），
-   遮罩与游戏 CapstoneBackstop 一致为 85% 黑。 */
+   选项底图用暂停菜单按钮 reward_item_button（NPauseMenuButton 常态 s=.8/v=.9，悬停 s/v=1.1 且文字变金）。 */
 .settings-menu {
-  position: fixed; inset: 0; z-index: 80;
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, .85);
 }
-.settings-menu[hidden] { display: none; }
 .settings-panel {
   position: relative;
   isolation: isolate;
@@ -484,16 +512,12 @@ body.mobile-ui .blitzmap { height: 40px; }
 }
 
 /* ---------- 暂停菜单 ----------
-   还原游戏 NPauseMenu：85% 黑遮罩、居中金色「已暂停」标题、竖排 reward_item_button 按钮
-   （372×80 按网页 0.5 倍缩放为 186×40）、左下角红色返回横幅。z-index 低于设置弹窗，
-   在暂停菜单里点「设置」时复用现有 #settingsMenu 叠在上面。 */
+   还原游戏 NPauseMenu：居中金色「已暂停」标题、竖排 reward_item_button 按钮
+   （372×80 按网页 0.5 倍缩放为 186×40）、左下角红色返回横幅。
+   共享遮罩与层级由通用弹层栈管理，在暂停菜单里点「设置」时 #settingsMenu 叠在上层。 */
 .pause-menu {
-  position: fixed; inset: 0; z-index: 75;
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, .85);
 }
-.pause-menu[hidden] { display: none; }
 .pause-panel {
   position: relative;
   display: flex; flex-direction: column; align-items: center;
@@ -2428,25 +2452,15 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 随时看地图 / 牌组（弹层） ---------- */
 .sheet {
-  position: fixed; inset: 0; z-index: 60;
   height: 100vh;
   height: 100dvh;
-  background: rgba(4, 6, 10, .62);
-  display: flex; align-items: center; justify-content: center;
   padding: 12px;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
-.sheet[hidden] { display: none; }
 .sheet-panel {
   width: min(700px, 100%);
   min-width: 0;
   max-height: 100%;
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .sheet-head {
   position: relative;
@@ -2513,21 +2527,11 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 日志弹窗 ---------- */
 .logmodal {
-  position: fixed; inset: 0; z-index: 70;
-  background: rgba(4, 6, 10, .62);
-  display: flex; align-items: center; justify-content: center;
   padding: 12px;
 }
-.logmodal[hidden] { display: none; }
 .logmodal-panel {
   width: min(620px, 100%);
   max-height: min(80vh, 720px);
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .logmodal-head {
   display: flex; align-items: center; gap: 10px;
@@ -2540,21 +2544,11 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 药水弹窗 ---------- */
 .potionmodal {
-  position: fixed; inset: 0; z-index: 75;
-  background: rgba(4, 6, 10, .62);
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
 }
-.potionmodal[hidden] { display: none; }
 .potionmodal-panel {
   width: min(320px, 100%);
   max-height: calc(100vh - 32px);
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .potionmodal-head {
   display: flex; align-items: center; gap: 10px;
@@ -2583,21 +2577,11 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 存档切换弹窗 ---------- */
 .profilemodal {
-  position: fixed; inset: 0; z-index: 75;
-  background: rgba(4, 6, 10, .62);
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
 }
-.profilemodal[hidden] { display: none; }
 .profilemodal-panel {
   width: min(340px, 100%);
   max-height: calc(100vh - 32px);
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .profilemodal-head {
   display: flex; align-items: center; gap: 10px;
@@ -2614,21 +2598,11 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 遗物详情弹窗 ---------- */
 .relicmodal {
-  position: fixed; inset: 0; z-index: 75;
-  background: rgba(4, 6, 10, .62);
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
 }
-.relicmodal[hidden] { display: none; }
 .relicmodal-panel {
   width: min(340px, 100%);
   max-height: calc(100vh - 32px);
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .relicmodal-head {
   display: flex; align-items: center; gap: 10px;
@@ -2650,21 +2624,11 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 升级预览弹窗 ---------- */
 .upgrademodal {
-  position: fixed; inset: 0; z-index: 76;
-  background: rgba(4, 6, 10, .68);
-  display: flex; align-items: center; justify-content: center;
   padding: 16px;
 }
-.upgrademodal[hidden] { display: none; }
 .upgrademodal-panel {
   width: min(360px, 100%);
   max-height: calc(100vh - 32px);
-  display: flex; flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-  overflow: hidden;
 }
 .upgrademodal-head {
   display: flex; align-items: center; gap: 10px;

@@ -16,7 +16,7 @@
     }
     #bootSplash.hide { opacity: 0; pointer-events: none; }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261226-cursor11" />
+  <link rel="stylesheet" href="./style.css?v=20261226-cursor12" />
 </head>
 <body>
   <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
@@ -46,6 +46,9 @@
 
   <footer class="gamebar bottombar" id="bottombar" hidden></footer>
 
+  <!-- 通用弹层共享遮罩：对齐原版 NModalContainer / NOverlayStack 的 backstop，0.3s 淡入到 85% 黑 -->
+  <div class="overlay-backstop" id="overlayBackstop" aria-hidden="true"></div>
+
   <!-- 暂停菜单：对局内点顶栏齿轮打开，还原游戏暂停菜单的遮罩、按钮和返回箭头 -->
   <div class="pause-menu" id="pauseMenu" hidden></div>
 
@@ -66,7 +69,7 @@
   <div class="hovertip-extra" id="hoverTipExtra" hidden></div>
 
   <div class="logmodal" id="logModal" hidden>
-    <div class="logmodal-panel" role="dialog" aria-modal="true" aria-label="日志">
+    <div class="logmodal-panel game-dialog" role="dialog" aria-modal="true" aria-label="日志">
       <div class="logmodal-head">
         <h3>日志</h3>
         <button class="ghost logmodal-x" data-log-close="1" aria-label="关闭">✕</button>
@@ -75,6 +78,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261226-cursor11"></script>
+  <script src="./app.js?v=20261226-cursor12"></script>
 </body>
 </html>
