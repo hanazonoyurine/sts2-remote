@@ -5,7 +5,7 @@
 不包含任何图片数据；Mod 运行时会按配方从本机游戏资源即时生成 WebP。
 
 覆盖：
-  - icons/*：网页端 1008 个图标（遗物、药水、能力、意图、地图、角色等）
+  - icons/*：网页端 1015 个图标（遗物、药水、能力、意图、地图、角色、鼠标光标等）
   - card-native/*：原画卡面需要的 71 个 HSV 着色卡框/横幅/边框/名牌
 
 用法（需要本机游戏 + 已解出的 web/public/icons 作为校验基准）：
@@ -595,6 +595,11 @@ def build_icons() -> tuple[dict, dict]:
     }
     for k, rec in special.items():
         b.add(k, rec, "special")
+
+    # 15. 原版鼠标光标（保留图集原始画布尺寸以匹配原版热点）
+    for k in [x for x in all_keys if x.startswith("cursors/")]:
+        name = k.split("/", 1)[1]
+        b.add(k, atlas_recipe(f"images/atlases/ui_atlas.sprites/cursor_{name}.tres"), "cursors")
 
     # 检查覆盖
     missing = by_key - set(b.recipes)

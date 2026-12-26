@@ -29,7 +29,7 @@
 - **暂停菜单接口**：`open_pause_menu` / `close_pause_menu` 打开/关闭游戏原版暂停菜单，`/state` 新增 `pause_menu` 字段（含 `open`、标题、当前页、`is_root`、各按钮可用性与 `buttons` 列表）；暂停菜单内可直接调用 `abandon_run`（弹出游戏内确认框）、`save_and_quit` 与 `quick_sl`。确认弹窗叠加时 `screen=MODAL` 但 `pause_menu.open=true`。
 - **事件流**：`GET /events/stream` 支持 `Last-Event-ID` / `?since=` 回放最近 128 条事件，15 秒心跳。
 - **网页数据接口**：`GET /data` 与 `GET /data/{collection}` 提供 `cards`、`relics`、`monsters`、`potions`、`events`、`powers`、`characters`、`localization`、`ancient-dialogues`、`relic-values`、`potion-values`、`hover-tips`、`assets`，支持 `ETag` / `304`。
-- **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`；除原始贴图外，还按内嵌配方表即时生成 `icons/<name>`（1008 个图标）和 `card-native/<name>`（71 个原画卡框/横幅/名牌），仓库无需随附游戏图片。`GET /resources/spine/manifest` 与 `GET /resources/spine/bundle?key=...` 提供通用 Spine 骨架/图集/贴图页提取接口（覆盖 PCK 中全部 170 套骨架，供后续选角背景、Boss、怪物、场景等接入）。
+- **资源按需提取**：`GET /resources/manifest` 与 `GET /resources/asset?key=...` 从 `SlayTheSpire2.pck` 按需提取并缓存到 `user://sts2-remote-cache/`；除原始贴图外，还按内嵌配方表即时生成 `icons/<name>`（1015 个图标，含 7 套原版鼠标光标）和 `card-native/<name>`（71 个原画卡框/横幅/名牌），仓库无需随附游戏图片。`GET /resources/spine/manifest` 与 `GET /resources/spine/bundle?key=...` 提供通用 Spine 骨架/图集/贴图页提取接口（覆盖 PCK 中全部 170 套骨架，供后续选角背景、Boss、怪物、场景等接入）。
 - **字体随仓库分发**：网页端界面与卡面使用的 9 个 WOFF2 字体子集直接放在 `web/public/fonts/`（全部 SIL OFL 1.1，已去除保留字体名并附 `OFL.txt` / 归属说明），干净仓库无需解包游戏字体。
 - **存档查询与游戏启停**：`/save?path=...`、`/game/status`、`/game/launch`、`/game/close`。
 - **一键隐藏窗口**：`hide_game_window` / `show_game_window` / `toggle_game_window`，状态包 `window` 返回 `{ visible, hidden, hotkey, audio_muted }`；隐藏时静音 Master 总线，Windows 全局快捷键 `Ctrl+Alt+H`。

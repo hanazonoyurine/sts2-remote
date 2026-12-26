@@ -193,6 +193,56 @@ function iconUrl(path) {
   return 'icons/' + key + '.png';
 }
 
+let gameCursorInputBound = false;
+let gameCursorPreloaded = null;
+
+/* 原版 NCursorManager：默认箭头 44×58 热点 (14,5)，鼠标按下换 tilted 55×59，
+   Help 形状（遗物栏、图鉴条目等可查看对象）使用 inspect 63×62 热点 (12,12)。 */
+function applyGameCursor() {
+  const root = document.documentElement;
+  if (!root) return;
+  const fine = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  const keys = ['cursors/default', 'cursors/tilted', 'cursors/inspect'];
+  if (!fine || !ICON_INDEX || !keys.every((key) => !!ICON_INDEX[key])) {
+    root.classList.remove('game-cursor', 'mouse-down');
+    return;
+  }
+  const absolute = (url) => {
+    try { return new URL(url, document.baseURI).href; } catch (e) { return url; }
+  };
+  const urls = {
+    default: absolute(iconUrl('cursors/default')),
+    tilted: absolute(iconUrl('cursors/tilted')),
+    inspect: absolute(iconUrl('cursors/inspect')),
+  };
+  root.style.setProperty('--game-cursor-default', `url("${urls.default}") 14 5, auto`);
+  root.style.setProperty('--game-cursor-tilted', `url("${urls.tilted}") 14 5, auto`);
+  root.style.setProperty('--game-cursor-inspect', `url("${urls.inspect}") 12 12, help`);
+  root.classList.add('game-cursor');
+  root.classList.remove('mouse-down');
+  if (!gameCursorPreloaded) {
+    gameCursorPreloaded = {};
+    Object.keys(urls).forEach((name) => {
+      const img = new Image();
+      img.src = urls[name];
+      gameCursorPreloaded[name] = img;
+    });
+  } else {
+    Object.keys(urls).forEach((name) => { gameCursorPreloaded[name].src = urls[name]; });
+  }
+  if (gameCursorInputBound) return;
+  gameCursorInputBound = true;
+  const isMouseButton = (e) => !!e && e.pointerType === 'mouse' && (e.button === 0 || e.button === 1 || e.button === 2);
+  const setDown = () => root.classList.add('mouse-down');
+  const setUp = () => root.classList.remove('mouse-down');
+  window.addEventListener('pointerdown', (e) => { if (isMouseButton(e)) setDown(); }, true);
+  window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' || !e.pointerType) setUp(); }, true);
+  window.addEventListener('pointercancel', (e) => { if (e.pointerType === 'mouse' || !e.pointerType) setUp(); }, true);
+  window.addEventListener('blur', setUp);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setUp(); });
+  document.addEventListener('contextmenu', setUp, true);
+}
+
 function loadAssetManifest(data) {
   if (!data || typeof data !== 'object') return;
   ASSET_MANIFEST = data;
@@ -215,6 +265,7 @@ function loadAssetManifest(data) {
     root.style.setProperty('--icon-pile-count', `url("${iconUrl('icon_pile_count')}")`);
     root.style.setProperty('--icon-map-dot', `url("${iconUrl('icons/blitz/map_dot.png')}")`);
   }
+  applyGameCursor();
 }
 
 function loadCachedAssetManifest() {

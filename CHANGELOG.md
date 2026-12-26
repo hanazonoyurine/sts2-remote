@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 桌面端网页还原游戏原版鼠标指针：从 `ui_atlas` 接入 `cursor_default`（44×58，热点 14,5）、`cursor_tilted`（按下任意鼠标键时切换）与 `cursor_inspect`（63×62，热点 12,12）三套光标；去掉网页原有的手型/准星/禁用光标，按钮统一使用游戏箭头，遗物栏、遗物弹窗图标、百科大全条目使用查看光标；仅对 `(hover: hover) and (pointer: fine)` 的鼠标设备生效，输入框保留文本光标，移动端触摸无影响。Mod 资源配方与图标清单同步新增 `icons/cursors/*`（共 7 套光标贴图，含地图绘制用 quill/eraser）。
+
 - 网页端快速读档/继续当前局改为还原游戏角色专用纹理过场：按 `state.run.character_id`（主菜单取 `/state` 新增的 `saved_run.character_id`）映射 `ironclad` / `silent` / `necrobinder` 过渡贴图，用 WebGL 还原 `texture_transition` 的 0.8 秒线性渐黑，竖屏与宽屏按等比铺满居中裁切避免过渡图变形；渐黑结束后切回纯黑 CSS 遮罩，淡出仍按 `FadeIn` 的 0.8 秒 Cubic Ease In；角色/贴图/WebGL 不可用时自动回退原纯黑淡入淡出。渲染时预加载当前角色过渡图，Mod `quick_sl` 也改为传 `CharacterSelectTransitionPath` 的角色专用过渡（与主菜单 Continue 一致）。
 - Mod `/state` 新增 `saved_run` 字段（主菜单下为 `{ "character_id": ... }`，从主菜单缓存的存档读取结果得到），供网页端在继续当前局时选用角色过渡图；无存档或旧 Mod 未提供时为 `null`。
 - Mod 新增暂停菜单动作 `open_pause_menu`、`close_pause_menu`，`/state` 新增 `pause_menu` 字段（`open`、`title`、`page`、`page_type`、`is_root`、各按钮 `can_*` 可用性与 `buttons` 列表）；暂停菜单打开时 `screen=PAUSE_MENU`，确认弹窗叠加时 `screen=MODAL` 且 `pause_menu.open=true`，并支持在暂停菜单内执行 `abandon_run`、`save_and_quit`、`quick_sl`。

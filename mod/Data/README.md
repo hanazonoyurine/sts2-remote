@@ -43,7 +43,7 @@ python tools/sync_icons.py
 ## `resource-recipes.json`
 
 由 `web/tools/build_resource_recipes.py` 生成（需要本机游戏 PCK 与 Pillow），记录
-`icons/<name>`（1008 个图标）与 `card-native/<name>`（71 个原画卡框/横幅/边框/名牌）
+`icons/<name>`（1015 个图标，含 7 套鼠标光标）与 `card-native/<name>`（71 个原画卡框/横幅/边框/名牌）
 的派生方式：源贴图路径或图集 `tres` 区域、`rect`/`trim`/`pad`/`recolor`/`resize`/`fit`/`canvas`
 等变换。文件只保存配方参数，不含图片本体；Mod 启动时嵌入 DLL 并按配方从 PCK 即时生成 WebP。
 

@@ -201,6 +201,30 @@ body {
   transition: transform .12s ease;
   transform-origin: center;
 }
+/* 原版鼠标指针：默认箭头与按下倾斜态由 app.js 从图标清单写入 --game-cursor-*；
+   仅在鼠标/触控板等精确指针设备启用，移动端触摸完全不受影响。 */
+@media (hover: hover) and (pointer: fine) {
+  html.game-cursor {
+    cursor: var(--game-cursor-default, auto) !important;
+  }
+  html.game-cursor.mouse-down {
+    cursor: var(--game-cursor-tilted, auto) !important;
+  }
+  html.game-cursor * {
+    cursor: inherit !important;
+  }
+  html.game-cursor input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="reset"]),
+  html.game-cursor textarea {
+    cursor: text !important;
+  }
+  html.game-cursor #relicbar .relic,
+  html.game-cursor .relicbar .relic,
+  html.game-cursor .compendium-panel .comp-item,
+  html.game-cursor .relicmodal-head img {
+    cursor: var(--game-cursor-inspect, help) !important;
+  }
+}
+
 /* 失效遗物：原版 relic.gdshader 的 is_used=1 将 RGB 转灰度，再由图标 Modulate #808080 压暗一半 */
 .relicbar .relic.disabled img {
   filter: grayscale(1) brightness(.502) drop-shadow(0 1px 2px rgba(0, 0, 0, .55));

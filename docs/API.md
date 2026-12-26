@@ -127,7 +127,7 @@ Content-Type: application/json
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/resources/manifest` | 从 `SlayTheSpire2.pck` 生成/读取贴图清单：`format`、`version`、`generated_at`、`count`、`asset_url`、`entries`。条目分两类：源贴图（key 为源路径去扩展名，value 含 `width`/`height`/`size`）与派生素材（`icons/<name>` 1008 个图标、`card-native/<name>` 71 个原画卡框/横幅/边框/名牌，由内嵌 `resource-recipes.json` 从 PCK 源图/图集裁剪、缩放、着色、合成，响应附带 `transform`）。 |
+| GET | `/resources/manifest` | 从 `SlayTheSpire2.pck` 生成/读取贴图清单：`format`、`version`、`generated_at`、`count`、`asset_url`、`entries`。条目分两类：源贴图（key 为源路径去扩展名，value 含 `width`/`height`/`size`）与派生素材（`icons/<name>` 1015 个图标（含 7 套原版鼠标光标）、`card-native/<name>` 71 个原画卡框/横幅/边框/名牌，由内嵌 `resource-recipes.json` 从 PCK 源图/图集裁剪、缩放、着色、合成，响应附带 `transform`）。 |
 | GET | `/resources/asset?key=<key>` | 按 key 返回 `image/webp`；带 `X-Sts2-Cache: miss|hit` 与长期 `Cache-Control`。首次请求按需提取/转码（派生 key 按配方即时生成）并缓存。 |
 | GET | `/resources/spine/manifest` | 从 PCK 解析全部 Spine 骨架（170 套）并返回 `format`、`version`、`generated_at`、`count`、`bundle_url`（`/resources/spine/bundle?key={key}`）、`asset_url`（`/resources/asset?key={key}`）与 `entries`。key 为源 `.skel` 路径去扩展名（如 `animations/character_select/ironclad/characterselect_ironclad`）；每个条目含 `skel_path`、`atlas_path`、`skel_size` 和 `textures` 数组（`page` 为 atlas 原始页面名，`key` 为 `/resources/asset` 可用的贴图 key，另含 `width`/`height`/`size`）。 |
 | GET | `/resources/spine/bundle?key=<key>` | 返回指定骨架的完整提取包：`atlas` 原始 atlas 文本、`bin`（base64 编码的原始 Spine 4.2 二进制骨架）、`bin_encoding: "base64"`、`skel_path`、`atlas_path`、`skel_size`、`textures`（与 manifest 条目一致）。贴图页仍按 `textures[].key` 请求 `/resources/asset` 获取解码后的 WebP；`atlas` 中的页面文件名与 `textures[].page` 一一对应。骨架与图集索引在内存中按 PCK 构建，无需落盘缓存。 |
