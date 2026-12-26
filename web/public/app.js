@@ -908,6 +908,15 @@ function bossIcon(id) {
   return path ? iconUrl(path) : '';
 }
 
+/* 顶栏当前 Boss 图标：还原原版 NTopBarBossIcon 的 85×85 头像 + _outline 轮廓图双层结构。
+   两张图都放进 44×44（网页 0.5 倍为 22×22）KeepAspectCentered 框，轮廓在下层、染黑 17.65% 透明度。 */
+function bossHudIcon(id) {
+  const key = String(id || '').toLowerCase();
+  if (!BLITZ_RUN_HISTORY_BOSSES.has(key)) return null;
+  const base = `icons/blitz/run_history/${key}.png`;
+  return { base, outline: base.replace(/\.png$/, '_outline.png') };
+}
+
 /* 地图 Boss 节点大图标：普通 Boss 来自游戏 *_boss_icon.png，
    三幕主 Boss（女王/仪式兽/饥饿巨兽）来自其地图 Spine 动画渲染的静态帧。 */
 const BOSS_NODE_ICON = {};
@@ -4023,6 +4032,7 @@ function renderHud() {
     ? `<span class="char-asc${ascBlitz ? ' blitz' : ''}" data-tip-title="进阶 ${asc}" aria-label="进阶 ${asc}"><img src="${esc(ascIcon)}" alt="" draggable="false" /><span class="char-asc-num">${asc}</span></span>`
     : '';
   const bico = showIcons ? bossIcon(run.boss_id) : '';
+  const bpair = showIcons ? bossHudIcon(run.boss_id) : null;
   const floor = run.floor;
   const room = showIcons ? roomIconForHud() : null;
   const floorTitle = room ? `${room.label} · 第${floor}层` : `第${floor}层`;
@@ -4033,7 +4043,9 @@ function renderHud() {
   const floorItem = blitzRun ? '' : `<div class="item floor" data-tip-title="${esc(floorTitle)}">${roomIco}${showIcons ? `<img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" />` : ''}<span class="num">${showIcons ? floor : `第${floor}层`}</span></div>`;
   const goldItem = blitzRun ? '' : `<div class="item">${showIcons ? `<img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" />` : '<span class="mini">金币</span>'}<span class="num gold">${run.gold}</span></div>`;
   const bossItem = (!blitzRun && boss)
-    ? `<div class="item boss" data-tip-title="${esc(boss)}">${bico ? `<img class="ico boss" src="${bico}" alt="${esc(boss)}" />` : `<span class="num">${esc(boss)}</span>`}</div>`
+    ? `<div class="item boss" data-tip-title="${esc(boss)}">${bpair
+      ? `<span class="boss-ico"><img class="boss-outline" src="${esc(iconUrl(bpair.outline))}" alt="" aria-hidden="true" draggable="false" /><img class="ico boss" src="${esc(iconUrl(bpair.base))}" alt="${esc(boss)}" draggable="false" /></span>`
+      : bico ? `<img class="ico boss" src="${bico}" alt="${esc(boss)}" />` : `<span class="num">${esc(boss)}</span>`}</div>`
     : '';
   const html = `${profileItem}
     <div class="item char" data-tip-title="${cname}">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>

@@ -16,6 +16,7 @@
 
 ### 修复
 
+- 网页端顶栏当前 Boss 图标还原原版 `NTopBarBossIcon` 双层结构：使用游戏原版 85×85 的 `run_history/<boss_id>_boss.png` 头像与 `_outline.png` 轮廓图，统一放进 22×22（原版 44×44 的 0.5 倍）`KeepAspectCentered` 框；轮廓层在头像下层，按原版 `modulate = Color(0, 0, 0, 0.176471)` 染黑并保持 17.65% 透明度，补齐 Boss 图标周围一圈淡黑描边/阴影；资源缺失时回退原裁剪版 `boss_*.png`。
 - 地图连线还原游戏原版点阵：网页地图改用 `NMapScreen.CreatePath` 同款 `map_dot` 贴图沿节点连线等距盖点（按 50% 缩放，位置/角度/翻转确定性抖动），不再画规整 SVG 虚线，也移除了绿色可选路径高亮（只保留可选节点呼吸）；Mod `map` 新增 `traveled_color`、`untraveled_color`、`bg_color`、`visited_path`，已走路径在深色网页界面用同幕 `bg_color` 提亮区分，未走路径沿用 `untraveled_color`。
 - 恢复选目标手牌的实际伤害预览：`/state` 与 `/state?view=compact` 的 `combat.hand[].vs` 重新返回逐敌人预览（`{enemy, per_hit, hits, damage, after_block, kills}`），数值由游戏 `UpdateDynamicVarPreview` 计算并计入力量、虚弱、目标易伤、格挡与击杀判断；网页端 `agentHandCardFor` 兼容 `index`/`combat_card_id` 与旧 `i`/`cid` 两种手牌键，选中需要目标的手牌后敌人血条右侧重新显示 `-实际掉血`。
 - 修复网页端主菜单点击「继续游戏 / 继续当前局」绕过快速读档流程、不触发任何过场的问题：`act()` 收到 `continue_run` 时改走 `quickLoad()`，与设置里的「快速读档」和暂停菜单「快速 SL」一致，都会先按角色专用过渡图渐黑再淡出。

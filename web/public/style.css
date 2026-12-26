@@ -877,6 +877,30 @@ button.game-confirm:focus-visible:not(:disabled) {
 /* 当前房间/Boss 图标：游戏里是 44×44 的 KeepAspectCentered 框，0.5 倍为 22×22 */
 .hud .ico.room { width: 22px; height: 22px; object-fit: contain; transform: none; transform-origin: center; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 .hud .ico.boss { width: 22px; height: 22px; object-fit: contain; transform: none; }
+/* 顶栏 Boss 图标双层：Icon 在上，Outline 在其后（show_behind_parent），modulate = Color(0,0,0,0.176471) */
+.hud .boss-ico {
+  position: relative;
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+.hud .boss-ico .ico.boss,
+.hud .boss-ico .boss-outline {
+  position: absolute;
+  inset: 0;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: block;
+}
+.hud .boss-ico .boss-outline {
+  filter: brightness(0);
+  opacity: .176471;
+  z-index: 0;
+  pointer-events: none;
+}
+.hud .boss-ico .ico.boss { z-index: 1; }
 /* 药水栏位：桌面在顶栏，手机在底栏；槽位 60×60→30×30，药水本体在槽内缩放 0.9→27×27，空槽 52×52→26×26 */
 /* 药水栏底框：游戏 PotionContainer 用 top_bar_char_backdrop 做 NinePatch（四边 32 逻辑像素）
    铺在药水后面，0.5 倍即 16px 九宫格；容器高 80→40 且上下留白 4/8，底框实际高 68→34，
