@@ -164,6 +164,7 @@ function syncOverlayStack() {
     const el = document.getElementById(id);
     if (el) el.inert = pageLocked;
   });
+  scheduleGameScrollSync();
 }
 function closeTopOverlay() {
   syncOverlayStack();
@@ -187,6 +188,195 @@ function closePauseMenuLayer() {
     return;
   }
   if (has('close_pause_menu') && !busy) act({ action: 'close_pause_menu' });
+}
+
+/* ---------------- 通用动画生命周期（对应 Godot Tween 的 Kill / 重播） ----------------
+   同一元素上的同名动画再次触发时会取消上一次，避免快速切换界面/重复渲染时动画叠加；
+   系统开启“减少动态效果”时直接跳过动画，由默认样式呈现最终状态。 */
+const uiAnimations = new WeakMap();
+function uiAnimReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function uiCancelAnim(el, key) {
+  const map = uiAnimations.get(el);
+  const prev = map && map.get(key);
+  if (!prev) return;
+  map.delete(key);
+  try { prev.cancel(); } catch (e) { /* 已结束的动画 */ }
+}
+function uiPlayAnim(el, key, keyframes, options) {
+  if (!el || typeof el.animate !== 'function') return null;
+  uiCancelAnim(el, key);
+  if (uiAnimReducedMotion()) return null;
+  const opts = Object.assign({ fill: 'none' }, options || {});
+  const anim = el.animate(keyframes, opts);
+  let map = uiAnimations.get(el);
+  if (!map) { map = new Map(); uiAnimations.set(el, map); }
+  map.set(key, anim);
+  anim.finished.then(() => {
+    if (map.get(key) !== anim) return;
+    // fill: both/forwards 的动画结束后仍会停留在元素上，不能丢引用，否则下次同名动画取消不到它
+    if (opts.fill !== 'both' && opts.fill !== 'forwards') map.delete(key);
+  }, () => { /* 被下一次同名动画取消 */ });
+  return anim;
+}
+
+/* ---------------- 通用滚动容器（对齐原版 NScrollableContainer / NScrollbar） ----------------
+   所有页面级可滚动区域统一登记；桌面端隐藏系统滚动条，用固定层里的原版轨道 + 琥珀滑块
+   表示滚动位置：点击轨道按比例跳转、拖动滑块连续滚动、内容未溢出或宿主被隐藏/inert 时自动收起。 */
+const GAME_SCROLL_HANDLE_URL = 'api/resources/asset?key=' + encodeURIComponent('images/packed/common_ui/scrollbar_train_large');
+const GAME_SCROLL_SELECTOR = [
+  '.settings-panel', '.pause-confirm-body', '.comp-list', 'main',
+  '.map-wrap', '.log', '.sheet-body', '.potionmodal-body',
+  '.profilemodal-body', '.relicmodal-body', '.upgrade-compare',
+].join(',');
+const gameScrollStates = new WeakMap();
+const gameScrollTracked = new Set();
+let gameScrollRaf = 0;
+let gameScrollResizeObserver = null;
+let gameScrollGlobalBound = false;
+
+function gameScrollLayer() {
+  return document.getElementById('gameScrollbarLayer');
+}
+function gameScrollCreateState(host) {
+  const layer = gameScrollLayer();
+  if (!layer) return null;
+  host.classList.add('game-scroll');
+  const track = document.createElement('div');
+  track.className = 'gscroll-track';
+  track.hidden = true;
+  track.innerHTML = `<div class="gscroll-track-body"></div><div class="gscroll-handle" aria-hidden="true"><img src="${GAME_SCROLL_HANDLE_URL}" alt="" draggable="false"></div>`;
+  layer.appendChild(track);
+  const handle = track.querySelector('.gscroll-handle');
+  const state = { host, track, handle, dragging: '', dragStartY: 0, dragStartTop: 0 };
+
+  const applyTrackPointer = (clientY) => {
+    const rect = track.getBoundingClientRect();
+    const max = Math.max(0, host.scrollHeight - host.clientHeight);
+    const rel = (clientY - rect.top) / Math.max(1, rect.height);
+    const ratio = Math.max(0, Math.min(1, rel <= 0.015 ? 0 : rel >= 0.985 ? 1 : rel));
+    host.scrollTop = ratio * max;
+    gameScrollUpdate(state);
+  };
+  track.addEventListener('pointerdown', (e) => {
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
+    if (e.target.closest && e.target.closest('.gscroll-handle')) {
+      state.dragging = 'handle';
+      state.dragStartY = e.clientY;
+      state.dragStartTop = host.scrollTop;
+    } else {
+      state.dragging = 'track';
+      applyTrackPointer(e.clientY);
+    }
+    track.classList.add('is-dragging');
+    try { track.setPointerCapture(e.pointerId); } catch (err) { /* 不支持捕获时仍可拖动 */ }
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (!state.dragging) return;
+    if (state.dragging === 'track') { applyTrackPointer(e.clientY); return; }
+    const rect = track.getBoundingClientRect();
+    const max = Math.max(0, host.scrollHeight - host.clientHeight);
+    const dy = e.clientY - state.dragStartY;
+    host.scrollTop = Math.max(0, Math.min(max, state.dragStartTop + dy / Math.max(1, rect.height) * max));
+    gameScrollUpdate(state);
+  });
+  const endDrag = (e) => {
+    if (!state.dragging) return;
+    state.dragging = '';
+    track.classList.remove('is-dragging');
+    try { track.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+  };
+  track.addEventListener('pointerup', endDrag);
+  track.addEventListener('pointercancel', endDrag);
+  host.addEventListener('scroll', () => gameScrollUpdate(state), { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    state.ro = new ResizeObserver(scheduleGameScrollSync);
+    state.ro.observe(host);
+  }
+  if (typeof MutationObserver === 'function') {
+    state.mo = new MutationObserver(scheduleGameScrollSync);
+    state.mo.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+  }
+  return state;
+}
+function gameScrollHasInertAncestor(host) {
+  for (let el = host; el && el !== document.body; el = el.parentElement) {
+    if (el.inert || el.hasAttribute('inert')) return true;
+  }
+  return false;
+}
+function gameScrollUpdate(state) {
+  const { host, track, handle } = state;
+  if (!host.isConnected || !track.isConnected) return;
+  // morphInnerHtml 会按模板同步 class，宿主被复用后这里补回滚动容器标记
+  if (!host.classList.contains('game-scroll')) host.classList.add('game-scroll');
+  const cs = getComputedStyle(host);
+  const rect = host.getBoundingClientRect();
+  const visible = host.getClientRects().length > 0
+    && cs.display !== 'none' && cs.visibility !== 'hidden'
+    && rect.width > 0 && rect.height > 0
+    && !gameScrollHasInertAncestor(host);
+  const max = host.scrollHeight - host.clientHeight;
+  if (!visible || max <= 1 || rect.height < 32) {
+    track.hidden = true;
+    track.classList.remove('is-visible');
+    return;
+  }
+  const top = Math.round(rect.top + 2);
+  const height = Math.max(24, Math.round(rect.height - 4));
+  const right = Math.round(window.innerWidth - rect.right + 2);
+  track.style.top = top + 'px';
+  track.style.height = height + 'px';
+  track.style.right = right + 'px';
+  const handleHeight = 40;
+  const ratio = Math.max(0, Math.min(1, host.scrollTop / max));
+  handle.style.top = Math.round(ratio * height - handleHeight / 2) + 'px';
+  if (track.hidden) track.hidden = false;
+  track.classList.add('is-visible');
+}
+function gameScrollSyncHost(host) {
+  let state = gameScrollStates.get(host);
+  if (!state) {
+    state = gameScrollCreateState(host);
+    if (!state) return;
+    gameScrollStates.set(host, state);
+    gameScrollTracked.add(host);
+  }
+  gameScrollUpdate(state);
+}
+function syncGameScrollbars(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const hosts = new Set();
+  if (scope.matches && scope.matches(GAME_SCROLL_SELECTOR)) hosts.add(scope);
+  scope.querySelectorAll(GAME_SCROLL_SELECTOR).forEach((el) => hosts.add(el));
+  hosts.forEach(gameScrollSyncHost);
+  // 清理已经被 DOM 合并/替换掉的旧宿主
+  gameScrollTracked.forEach((host) => {
+    if (host.isConnected) return;
+    const state = gameScrollStates.get(host);
+    if (state) {
+      if (state.ro) state.ro.disconnect();
+      if (state.mo) state.mo.disconnect();
+      if (state.track) state.track.remove();
+      gameScrollStates.delete(host);
+    }
+    gameScrollTracked.delete(host);
+  });
+}
+function scheduleGameScrollSync() {
+  if (gameScrollRaf) return;
+  gameScrollRaf = requestAnimationFrame(() => {
+    gameScrollRaf = 0;
+    syncGameScrollbars(document);
+  });
+}
+function bindGameScrollGlobal() {
+  if (gameScrollGlobalBound) return;
+  gameScrollGlobalBound = true;
+  window.addEventListener('resize', scheduleGameScrollSync);
+  document.addEventListener('load', scheduleGameScrollSync, true);
 }
 
 /* ---------------- 本地化 ---------------- */
@@ -3251,7 +3441,10 @@ function renderSettingsMenu() {
         <button class="ghost ${uiMode === 'icons' ? 'on' : ''}" data-ui-mode="icons" aria-pressed="${uiMode === 'icons'}">图标</button>
         <button class="ghost ${uiMode === 'original' ? 'on' : ''}" data-ui-mode="original" aria-pressed="${uiMode === 'original'}">原画</button>
       </div>
-      <button class="ghost toggle ${cardCompactOn ? 'on' : ''}" data-card-compact="1" role="switch" aria-checked="${cardCompactOn}">精简卡牌描述：${cardCompactOn ? '开' : '关'}</button>
+      <div class="settings-toggle-row">
+        <span class="settings-toggle-label">精简卡牌描述</span>
+        ${gameTickboxHtml({ checked: cardCompactOn, label: '精简卡牌描述', attrs: ' data-card-compact="1"' })}
+      </div>
       <button class="ghost" data-quickload="1" ${canQuickLoad && !quickLoadBusy && !busy && !gameBusy ? '' : 'disabled'}>${quickLoadBusy ? '读档中…' : '快速读档'}</button>
       ${toggleWindowBtn}
       ${openAgentBtn}
@@ -3296,7 +3489,7 @@ function ensureCompendiumData() {
 function applyCompendiumFilter() {
   if (!pauseMenuEl) return;
   const input = pauseMenuEl.querySelector('[data-comp-search]');
-  const q = (input ? input.value : compendiumQuery).trim().toLowerCase();
+  const q = gameSearchNormalize(input ? input.value : compendiumQuery);
   let shown = 0;
   const items = pauseMenuEl.querySelectorAll('[data-comp-item]');
   items.forEach((it) => {
@@ -3311,6 +3504,7 @@ function applyCompendiumFilter() {
     empty.hidden = shown > 0;
     empty.textContent = q ? '没有匹配的条目' : (items.length ? '' : '暂无条目');
   }
+  scheduleGameScrollSync();
 }
 
 function pauseBackHtml() {
@@ -3370,7 +3564,7 @@ function renderPauseMenu() {
         const name = textOnly(it.name || it.id || '');
         const desc = textOnly(it.description || it.description_raw || '');
         const meta = compendiumMeta(compendiumTab, it);
-        const search = `${name} ${desc} ${meta} ${it.id || ''}`.toLowerCase();
+        const search = gameSearchNormalize(`${name} ${desc} ${meta} ${it.id || ''}`);
         return `<div class="comp-item" data-comp-item="1" data-search="${esc(search)}">
           <div class="comp-item-name">${esc(name)}${meta ? `<span class="comp-item-meta">${esc(meta)}</span>` : ''}</div>
           ${desc ? `<div class="comp-item-desc">${esc(desc)}</div>` : ''}
@@ -3388,7 +3582,7 @@ function renderPauseMenu() {
     html = `<div class="pause-panel compendium-panel" role="dialog" aria-modal="true" aria-label="百科大全">
       <div class="comp-head"><div class="comp-title">百科大全</div><div class="comp-count" data-comp-count="1">${countText}</div></div>
       <div class="comp-tabs" role="tablist">${tabs}</div>
-      <input class="comp-search" data-comp-search="1" type="search" placeholder="搜索名称或描述" value="${esc(compendiumQuery)}" autocomplete="off" />
+      ${gameSearchBarHtml({ placeholder: '搜索', value: compendiumQuery, attrs: ' data-comp-search="1"' })}
       <div class="comp-list">${listHtml}</div>
     </div>${menu.can_back !== false ? pauseBackHtml() : ''}`;
   } else {
@@ -4738,6 +4932,155 @@ const RENDERERS = {
 };
 
 /* ---------------- 通用小部件 ---------------- */
+
+function gameAssetUrl(key) {
+  return 'api/resources/asset?key=' + encodeURIComponent(key);
+}
+
+/* 屏幕横幅：对应原版 NCommonBanner（reward_banner.png 327×81，文字居中带描边）。 */
+const GAME_BANNER_URL = gameAssetUrl('images/ui/reward_screen/reward_banner');
+const gameBannerStates = new WeakMap();
+function gameBannerHtml(text, opts) {
+  const o = opts || {};
+  const content = o.html ? String(text == null ? '' : text) : esc(String(text == null ? '' : text));
+  const cls = ['game-banner', o.className || ''].filter(Boolean).join(' ');
+  const tip = o.tipKeywords ? ` data-tip-keywords="${esc(o.tipKeywords)}"` : '';
+  return `<div class="${cls}" role="heading" aria-level="${o.level || 3}" data-game-banner="1">
+    <div class="game-banner-inner">
+      <img class="game-banner-bg" src="${GAME_BANNER_URL}" alt="" draggable="false" decoding="async" />
+      <span class="game-banner-text" data-banner-text="1"${tip}>${content}</span>
+    </div>
+  </div>`;
+}
+function gameBannerAnimateIn(el) {
+  if (!el) return;
+  const inner = el.querySelector('.game-banner-inner');
+  uiPlayAnim(el, 'game-banner-fade', [{ opacity: 0 }, { opacity: 1 }], {
+    duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both',
+  });
+  if (inner) {
+    uiPlayAnim(inner, 'game-banner-slide', [{ transform: 'translateY(25px)' }, { transform: 'translateY(0px)' }], {
+      duration: 400, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'both',
+    });
+  }
+}
+function gameBannerAnimateOut(el) {
+  if (!el) return null;
+  const from = getComputedStyle(el).opacity;
+  return uiPlayAnim(el, 'game-banner-fade', [{ opacity: from }, { opacity: 0 }], {
+    duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both',
+  });
+}
+function gameBannerChangeText(el) {
+  const textEl = el && el.querySelector('[data-banner-text]');
+  if (!textEl) return;
+  uiPlayAnim(textEl, 'game-banner-text', [{ opacity: 0 }, { opacity: 1 }], {
+    duration: 250, easing: 'linear',
+  });
+}
+function syncGameBanners(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const screen = state && state.screen ? String(state.screen) : '';
+  const list = [];
+  if (scope.matches && scope.matches('.game-banner')) list.push(scope);
+  scope.querySelectorAll('.game-banner').forEach((el) => list.push(el));
+  list.forEach((el) => {
+    const textEl = el.querySelector('[data-banner-text]');
+    const text = textEl ? textEl.innerHTML : '';
+    const prev = gameBannerStates.get(el);
+    // 换屏后即使模板复用同一个横幅节点且文案相同，也按 NCommonBanner.AnimateIn 重新入场
+    if (!prev || prev.screen !== screen) {
+      gameBannerStates.set(el, { text, screen });
+      gameBannerAnimateIn(el);
+    } else if (prev.text !== text) {
+      prev.text = text;
+      gameBannerChangeText(el);
+    }
+  });
+}
+
+/* 通用复选框：对应原版 NTickbox（checkbox_ticked / checkbox_unticked）。 */
+const GAME_TICKBOX_TICKED_URL = gameAssetUrl('images/packed/common_ui/checkbox_ticked');
+const GAME_TICKBOX_UNTICKED_URL = gameAssetUrl('images/packed/common_ui/checkbox_unticked');
+function gameTickboxHtml(opts) {
+  const o = opts || {};
+  const checked = !!o.checked;
+  const attrs = o.attrs || '';
+  const cls = ['game-tickbox', o.className || ''].filter(Boolean).join(' ');
+  const label = o.label ? ` aria-label="${esc(o.label)}"` : '';
+  return `<button type="button" class="${cls}" role="switch" aria-checked="${checked}"${label}${attrs}>
+    <span class="game-tickbox-visuals">
+      <img class="game-tickbox-on" src="${GAME_TICKBOX_TICKED_URL}" alt="" draggable="false" decoding="async"${checked ? '' : ' hidden'} />
+      <img class="game-tickbox-off" src="${GAME_TICKBOX_UNTICKED_URL}" alt="" draggable="false" decoding="async"${checked ? ' hidden' : ''} />
+    </span>
+  </button>`;
+}
+
+/* 通用搜索框：对应原版 NSearchBar（输入框 + 原版 back_button_x 清空键）。 */
+const GAME_SEARCH_CLEAR_URL = gameAssetUrl('images/compressed_ui/back_button_x');
+function gameSearchBarHtml(opts) {
+  const o = opts || {};
+  const attrs = o.attrs || '';
+  const cls = ['game-search', o.className || ''].filter(Boolean).join(' ');
+  return `<div class="${cls}">
+    <input class="game-search-input" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
+      placeholder="${esc(o.placeholder || '搜索')}" value="${esc(o.value || '')}"${attrs} />
+    <button type="button" class="game-search-clear" data-comp-clear="1" aria-label="清空搜索"><img src="${GAME_SEARCH_CLEAR_URL}" alt="" draggable="false" /></button>
+  </div>`;
+}
+function gameSearchNormalize(text) {
+  return String(text == null ? '' : text)
+    .replace(/[\t\r\n]/g, ' ')
+    .trim()
+    .replace(/\s{2,}/g, ' ')
+    .toLowerCase();
+}
+
+/* 通用金色箭头按钮：对应原版 NGoldArrowButton（悬停/按压/失焦动画由 CSS 过渡驱动）。 */
+function gameArrowButtonHtml(dir, opts) {
+  const o = opts || {};
+  const cls = ['game-arrow-btn', 'asc-arrow', o.hidden ? 'invisible' : '', o.className || ''].filter(Boolean).join(' ');
+  const attrs = o.attrs || '';
+  const dis = o.disabled ? ' disabled' : '';
+  const label = o.label || (dir === 'left' ? '上一个' : '下一个');
+  const src = o.iconSrc || iconUrl(`icons/ascension_${dir}.png`);
+  return `<button type="button" class="${cls}"${attrs}${dis} aria-label="${esc(label)}"><img class="game-arrow-icon" src="${src}" alt="" draggable="false" /></button>`;
+}
+
+/* 通用卡牌布局容器：对应原版 NCardPreviewContainer 的居中横排 + 固定间距布局。 */
+function cardPreviewContainerHtml(contentHtml, opts) {
+  const o = opts || {};
+  const cls = ['card-layout', 'card-layout-row', o.className || ''].filter(Boolean).join(' ');
+  const style = o.style ? ` style="${o.style}"` : '';
+  return `<div class="${cls}"${style}>${contentHtml}</div>`;
+}
+function layoutCardPreviewContainers(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  if (!scope.querySelectorAll) return;
+  scope.querySelectorAll('.card-layout-row').forEach((el) => {
+    if (getComputedStyle(el).display === 'grid') {
+      el.style.removeProperty('--card-gap');
+      return;
+    }
+    const items = Array.from(el.children).filter((c) => c.classList && (c.classList.contains('card') || c.classList.contains('hand-card')));
+    if (items.length < 2) {
+      el.style.removeProperty('--card-gap');
+      return;
+    }
+    const widths = items.map((c) => c.getBoundingClientRect().width);
+    if (widths.some((w) => !w)) return;
+    const cs = getComputedStyle(el);
+    const inner = el.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
+    const total = widths.reduce((a, b) => a + b, 0);
+    const n = items.length;
+    const gapMax = 34;
+    let gap = gapMax;
+    if (total + gapMax * (n - 1) > inner) {
+      gap = Math.max(10, Math.floor((inner - total) / Math.max(1, n - 1)));
+    }
+    el.style.setProperty('--card-gap', gap + 'px');
+  });
+}
 
 function actionBtn(action, label, opts) {
   const o = opts || {};
@@ -6109,10 +6452,14 @@ function charSelectAscensionHtml(cs, tinyBgUrl) {
   const canDec = cs.can_decrease_ascension != null ? !!cs.can_decrease_ascension : has('decrease_ascension');
   const canInc = cs.can_increase_ascension != null ? !!cs.can_increase_ascension : has('increase_ascension');
   const arrow = (dir, show, can, action) => {
-    const cls = `asc-arrow${show ? '' : ' invisible'}`;
     const act = show && can ? ` data-act='${esc(JSON.stringify({ action }))}'` : '';
-    const label = dir === 'left' ? '降低进阶' : '提高进阶';
-    return `<button class="${cls}" type="button"${act}${show && can ? '' : ' disabled'} aria-label="${label}"><img src="${iconUrl(`icons/ascension_${dir}.png`)}" alt="" draggable="false"></button>`;
+    return gameArrowButtonHtml(dir, {
+      hidden: !show,
+      disabled: !show || !can,
+      attrs: act,
+      label: dir === 'left' ? '降低进阶' : '提高进阶',
+      iconSrc: iconUrl(`icons/ascension_${dir}.png`),
+    });
   };
   const icon = iconUrl(mode === 'blitz' ? 'icons/ascension_blitz.png' : 'icons/ascension_fire.png');
   const info = title || desc ? rich(`[b][gold]${title}[/gold][/b]\n${desc}`) : '';
@@ -7953,8 +8300,9 @@ function renderReward() {
     act: proceedAct, label: proceedLabel, disabled: busy,
   });
   const cardSkipBtns = has('skip_reward_cards') && !alts ? optionBtn('skip_reward_cards', '跳过') : '';
-  const cardPanel = (cards || alts) ? `<div class="panel"><h3>选择一张牌</h3>
-    ${cards ? `<div class="hand">${cards}</div>` : ''}
+  const cardPanel = (cards || alts) ? `<div class="panel">
+    ${gameBannerHtml('选择一张牌')}
+    ${cards ? cardPreviewContainerHtml(cards, { className: 'hand' }) : ''}
     <div class="col" style="margin-top:12px">${alts}${cardSkipBtns}</div></div>` : '';
 
   return `
@@ -8051,7 +8399,7 @@ function renderChest() {
   )).join('');
   return `
     <div class="panel">
-      <h3>${t('TREASURE_BANNER', '里面有什么？')}</h3>
+      ${gameBannerHtml(t('TREASURE_BANNER', '里面有什么？'))}
       ${!ch.is_opened ? `<div class="col">${optionBtn('open_chest', '打开宝箱')}</div>` : ''}
       ${relics ? `<div class="col">${relics}</div>` : ''}
     </div>
@@ -8069,7 +8417,7 @@ function renderRelicSelection() {
   )).join('');
   return `
     <div class="panel">
-      <h3>${rich(rs.prompt || '选择一个遗物')}</h3>
+      ${gameBannerHtml(rich(rs.prompt || '选择一件遗物'), { html: true })}
       ${relics ? `<div class="col">${relics}</div>` : '<span class="empty">没有可选遗物</span>'}
       ${has('skip_selection') ? `<div class="col" style="margin-top:12px">${optionBtn('skip_selection', '跳过')}</div>` : ''}
     </div>`;
@@ -8090,7 +8438,7 @@ function renderBundleSelection() {
     const bundleSkip = has('skip_selection') ? actionBtn('skip_selection', '跳过') : '';
     return `
       <div class="panel bundle-confirm">
-        <h3>${confirming ? '确认卡包' : '选择一个卡包'}</h3>
+        ${gameBannerHtml(confirming ? '确认卡包' : '选择一个卡包')}
         ${confirming ? '<p class="hint">已选择卡包，确认后生效，也可以取消重新选择。</p>' : '<span class="empty">当前没有可选卡包</span>'}
         ${(bundleBack || bundleConfirm || bundleSkip)
           ? `<div class="bundle-actions bundle-confirm-actions">
@@ -8111,7 +8459,7 @@ function renderBundleSelection() {
           <b>卡包 ${i + 1}</b>
           <span class="hint">${cards.length} 张牌</span>
         </div>
-        <div class="hand bundle-hand">${cardsHtml || '<span class="empty">空卡包</span>'}</div>
+        ${cardPreviewContainerHtml(cardsHtml || '<span class="empty">空卡包</span>', { className: 'hand bundle-hand' })}
         <div class="bundle-actions">
           ${has('choose_bundle') ? actionBtn('choose_bundle', `选择卡包 ${i + 1}`, { primary: true, payload: { action: 'choose_bundle', option_index: optIndex } }) : ''}
         </div>
@@ -8119,8 +8467,8 @@ function renderBundleSelection() {
   }).join('');
   return `
     <div class="panel">
-      <div class="spread">
-        <h3>选择一个卡包</h3>
+      <div class="bundle-select-head">
+        ${gameBannerHtml('选择一个卡包')}
         ${has('skip_selection') ? actionBtn('skip_selection', '跳过') : ''}
       </div>
       <div class="bundle-grid">${panels}</div>
@@ -8303,8 +8651,8 @@ function renderUnlock() {
   const u = state.unlock || {};
   const items = Array.isArray(u.items) ? u.items : [];
   return `
-    <div class="panel unlock-panel">
-      <h3>解锁新内容</h3>
+    <div class="panel">
+      ${gameBannerHtml('解锁新内容')}
       ${items.length
         ? `<ul class="unlock-list">${items.map((it) => `<li>${esc(String(it))}</li>`).join('')}</ul>`
         : '<p class="hint">新的内容已解锁。</p>'}
@@ -8664,11 +9012,11 @@ function renderSelection() {
     : '';
   return `
     <div class="panel">
-      <div class="spread">
-        <h3 style="margin:0" data-tip-keywords="${esc(head)}">${rich(head)}</h3>
-        <div class="row">${cnt}</div>
+      <div class="selection-head">
+        ${gameBannerHtml(rich(head), { html: true, tipKeywords: head })}
+        ${cnt}
       </div>
-      <div class="hand flow-cards selection-cards" style="margin-top:10px">${cards || '<span class="empty">没有卡牌</span>'}</div>
+      ${cardPreviewContainerHtml(cards || '<span class="empty">没有卡牌</span>', { className: 'hand flow-cards selection-cards', style: 'margin-top:10px' })}
       ${actions}
     </div>`;
 }
@@ -8747,7 +9095,7 @@ function renderCardsView() {
         <h3 style="margin:0">牌堆 ${(sel.cards || state.cards || []).length}</h3>
         ${has('close_cards_view') ? actionBtn('close_cards_view', '关闭') : ''}
       </div>
-      <div class="hand" style="margin-top:10px">${cards || '<span class="empty">空</span>'}</div>
+      ${cardPreviewContainerHtml(cards || '<span class="empty">空</span>', { className: 'hand', style: 'margin-top:10px' })}
     </div>`;
 }
 
@@ -8870,9 +9218,10 @@ function potionAct(payload) {
 function renderGameOver() {
   const go = state.game_over || {};
   const victory = go.is_victory != null ? go.is_victory : go.victory;
+  const bannerText = victory === true ? '胜利' : victory === false ? '被击败' : '结算';
   return `
     <div class="panel">
-      <h3>结算</h3>
+      ${gameBannerHtml(bannerText)}
       <div class="stats">
         ${victory != null ? `<span>结果 <b>${victory ? '胜利' : '失败'}</b></span>` : ''}
         ${go.floor != null ? `<span>层数 <b>${go.floor}</b></span>` : ''}
@@ -9086,6 +9435,10 @@ function afterRender() {
   if (!originalArtEnabled()) {
     app.querySelectorAll('.flow-cards').forEach((el) => layoutFlowCards(el));
   }
+  layoutCardPreviewContainers(app);
+  syncGameBanners(app);
+  syncGameScrollbars(app);
+  scheduleGameScrollSync();
 }
 
 // 顶栏药水槽：点有药的槽打开使用 / 丢弃弹窗
@@ -9272,6 +9625,19 @@ bottombarEl.addEventListener('click', onGameBarClick);
 /* 暂停菜单交互：按钮 / 左下返回 / 放弃确认弹窗 / 百科大全子页 */
 function onPauseMenuClick(e) {
   if (!pauseMenuActive()) return;
+  const compClear = e.target.closest('[data-comp-clear]');
+  if (compClear) {
+    const input = pauseMenuEl.querySelector('[data-comp-search]');
+    if (input) {
+      input.focus();
+      if (input.value.trim() !== '') {
+        input.value = '';
+        compendiumQuery = '';
+        applyCompendiumFilter();
+      }
+    }
+    return;
+  }
   if (e.target.closest('[data-pause-action="back"]')) {
     if (state.screen === 'MODAL') return;
     if (pausePage === 'compendium') {
@@ -9688,6 +10054,7 @@ function revealBoot() {
 }
 
 (async () => {
+  bindGameScrollGlobal();
   document.body.classList.toggle('mobile-ui', mobileUiMode());
   markEntry();
   if (originalArtEnabled()) ensureOriginalArt();

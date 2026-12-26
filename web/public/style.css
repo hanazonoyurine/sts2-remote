@@ -47,6 +47,14 @@
   --game-confirm-tick-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fconfirm_button_tick");
   --game-proceed-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fproceed_button");
   --game-proceed-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fproceed_button_outline");
+  /* 通用滚动条、复选框、搜索框清空键、屏幕横幅（均为游戏原版贴图，由 Mod 资源接口提供） */
+  --game-scroll-track-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fscrollbar_track_center");
+  --game-scroll-cap-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fscrollbar_track_edge2");
+  --game-scroll-handle-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fscrollbar_train_large");
+  --game-tickbox-ticked-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fcheckbox_ticked");
+  --game-tickbox-unticked-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fcheckbox_unticked");
+  --game-search-clear-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_x");
+  --game-banner-url: url("api/resources/asset?key=images%2Fui%2Freward_screen%2Freward_banner");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -3886,3 +3894,244 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
   opacity: 0; pointer-events: none;
   transition: opacity .8s cubic-bezier(.32, 0, .67, 0);
 }
+
+/* ---------- 通用滚动容器（NScrollableContainer / NScrollbar） ----------
+   可滚动区域仍由浏览器原生处理滚轮/触控；桌面端隐藏系统滚动条，用固定在右侧的
+   原版轨道 + 琥珀色滑块（scrollbar_track_center / scrollbar_train_large）显示位置，
+   支持点击轨道跳转与拖动滑块，内容未溢出时自动隐藏。 */
+.game-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.game-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.gscroll-layer {
+  position: fixed; inset: 0; z-index: 90;
+  pointer-events: none;
+}
+.gscroll-track {
+  position: absolute; width: 16px;
+  pointer-events: auto; touch-action: none; user-select: none; cursor: pointer;
+}
+.gscroll-track[hidden] { display: none; }
+.gscroll-track-body {
+  position: absolute; inset: 0; border-radius: 4px;
+  background-color: rgb(42, 74, 82);
+  background-image: var(--game-scroll-track-url);
+  background-size: 100% 100%; background-repeat: no-repeat;
+  background-blend-mode: multiply;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .35);
+  pointer-events: none;
+}
+.gscroll-track::before,
+.gscroll-track::after {
+  content: ""; position: absolute; left: -2px; right: -2px; height: 11px;
+  background: var(--game-scroll-cap-url) center / contain no-repeat;
+  filter: brightness(.58) saturate(.85);
+  pointer-events: none;
+}
+.gscroll-track::before { top: -8px; transform: scaleY(-1); }
+.gscroll-track::after { bottom: -8px; }
+.gscroll-handle {
+  position: absolute; left: 50%; top: 0;
+  width: 26px; height: 40px; margin-left: -13px;
+  cursor: grab; transform-origin: center;
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1);
+  will-change: top, transform;
+}
+.gscroll-handle img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.gscroll-track:hover .gscroll-handle,
+.gscroll-track.is-dragging .gscroll-handle {
+  transform: scale(1.15);
+  transition-duration: 0s;
+}
+.gscroll-track.is-dragging { cursor: grabbing; }
+@media (max-width: 720px), (pointer: coarse) {
+  .gscroll-layer { display: none; }
+}
+@media (min-width: 721px) and (pointer: fine) {
+  main.game-scroll { padding-right: 24px; }
+  .comp-list.game-scroll { padding-right: 18px; }
+  .sheet-body.game-scroll { padding-right: 24px; }
+  .logmodal .log.game-scroll { padding-right: 24px; }
+  .pause-confirm-body.game-scroll,
+  .potionmodal-body.game-scroll,
+  .profilemodal-body.game-scroll,
+  .relicmodal-body.game-scroll,
+  .upgrade-compare.game-scroll { padding-right: 24px; }
+}
+
+/* ---------- 通用复选框（NTickbox） ----------
+   原版 tickbox 贴图 64×64、默认 0.8 倍并居中；悬停/聚焦放大到 1.05、亮度 1.2（0.05s），
+   按下缩到 0.95、亮度 0.8，松开后在 0.5s Expo Out 内回到默认。 */
+.game-tickbox {
+  position: relative; flex: 0 0 33px;
+  width: 33px; height: 33px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 0; background: transparent; color: inherit;
+  cursor: pointer;
+}
+.game-tickbox[hidden] { display: none; }
+.game-tickbox-visuals {
+  display: block; width: 33px; height: 33px; transform-origin: center;
+  transform: scale(1); filter: brightness(1);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter .5s cubic-bezier(.16, 1, .3, 1);
+}
+.game-tickbox img {
+  display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+}
+.game-tickbox img[hidden] { display: none; }
+.game-tickbox:hover:not(:disabled) .game-tickbox-visuals,
+.game-tickbox:focus-visible:not(:disabled) .game-tickbox-visuals {
+  transform: scale(1.05); filter: brightness(1.2);
+  transition-duration: .05s;
+  outline: none;
+}
+.game-tickbox:active:not(:disabled) .game-tickbox-visuals {
+  transform: scale(.95); filter: brightness(.8);
+  transition-duration: .5s;
+}
+.game-tickbox:disabled { cursor: not-allowed; filter: grayscale(1); opacity: .55; }
+.game-tickbox:hover:not(:disabled),
+.game-tickbox:active:not(:disabled) { border-color: transparent; background: transparent; }
+.settings-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 36px; padding: 0 8px 0 16px;
+  color: var(--game-cream); font-size: 13px; font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+  pointer-events: none;
+}
+.settings-toggle-label { min-width: 0; flex: 1 1 auto; }
+.settings-menu button.game-tickbox {
+  position: relative; flex: 0 0 33px;
+  width: 33px; min-height: 0; height: 33px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 0; border-radius: 0;
+  color: inherit; pointer-events: auto;
+}
+.settings-menu button.game-tickbox::before { display: none; }
+.settings-menu button.game-tickbox:hover:not(:disabled),
+.settings-menu button.game-tickbox:focus-visible {
+  background: transparent; border-color: transparent; color: inherit;
+}
+
+/* ---------- 通用搜索框（NSearchBar） ---------- */
+.game-search {
+  position: relative; flex: none;
+  width: 100%; display: flex; align-items: center;
+}
+.game-search-input {
+  width: 100%; height: 32px;
+  padding: 4px 34px 4px 9px;
+  border: 0; border-bottom: 2px solid rgba(0, 0, 0, .6); border-radius: 3px;
+  background: rgba(26, 26, 26, .6);
+  color: var(--game-cream);
+  font: 13px var(--font-game-ui);
+  outline: none;
+}
+.game-search-input:focus { box-shadow: 0 0 0 1px rgba(239, 200, 81, .72); }
+.game-search-input::placeholder { color: rgba(255, 246, 226, .45); }
+.game-search-clear {
+  position: absolute; right: 1px; top: 50%;
+  width: 30px; height: 30px; margin-top: -15px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 0; background: transparent; cursor: pointer;
+}
+.game-search-clear img {
+  display: block; width: 18px; height: 18px; object-fit: contain;
+  transform: scale(.95);
+  transition: transform .3s ease;
+  pointer-events: none;
+}
+.game-search-clear:hover img,
+.game-search-clear:focus-visible img {
+  transform: scale(1.1);
+  transition-duration: .05s;
+}
+.game-search-clear,
+.game-search-clear:hover:not(:disabled),
+.game-search-clear:active:not(:disabled),
+.game-search-clear:focus-visible {
+  border: 0; background: transparent; color: inherit;
+}
+.game-search-clear:active img { transform: scale(.88); }
+
+/* ---------- 通用金色箭头按钮（NGoldArrowButton） ----------
+   默认亮度 0.9；悬停/聚焦立刻到 1.1 倍、亮度 1.2；按下亮度 0.7 且缩回 1 倍；
+   失焦或移出时分别按 1.0s（亮度）/ 0.5s（缩放）Expo Out 回落。 */
+.asc-arrow img {
+  filter: brightness(.9);
+  transform: scale(1);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter 1s cubic-bezier(.16, 1, .3, 1);
+}
+.asc-arrow:hover:not(:disabled) img,
+.asc-arrow:focus-visible:not(:disabled) img {
+  filter: brightness(1.2); transform: scale(1.1);
+  transition-duration: 0s;
+}
+.asc-arrow:active:not(:disabled) img {
+  filter: brightness(.7); transform: scale(1);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter 0s;
+}
+body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow:hover:not(:disabled) img {
+  filter: brightness(1.2);
+  transform: translateX(-50%) scale(1.1);
+  transition-duration: 0s;
+}
+body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow:active:not(:disabled) img {
+  filter: brightness(.7);
+  transform: translateX(-50%) scale(1);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), filter 0s;
+}
+body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow:focus-visible:not(:disabled) img {
+  filter: brightness(1.2);
+  transform: translateX(-50%) scale(1.1);
+  transition-duration: 0s;
+}
+
+/* ---------- 屏幕横幅（NCommonBanner） ----------
+   原版 654×162 逻辑框按 0.5 倍缩为 327×81，reward_banner.png 保持比例居中；
+   文字 31px→15.5px、颜色 #FFF6E2、深棕描边 + 轻微投影；出现/换字动画由 app.js
+   的通用动画生命周期（Web Animations API）驱动。 */
+.game-banner {
+  position: relative; flex: 0 0 auto;
+  width: min(327px, 86vw); height: 81px;
+  margin: 0 auto 10px;
+  pointer-events: none; user-select: none;
+}
+.game-banner-inner { position: relative; width: 100%; height: 100%; }
+.game-banner-bg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; object-fit: contain; display: block;
+  pointer-events: none;
+}
+.game-banner-text {
+  position: absolute; left: 50px; right: 50px; top: 10px; bottom: 28px;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: auto;
+  font-family: var(--font-game-display); font-weight: 700;
+  font-size: 15.5px; line-height: 1.1; letter-spacing: .3px;
+  color: #fff6e2;
+  -webkit-text-stroke: 3.5px rgba(74, 60, 42, .75);
+  paint-order: stroke fill;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, .125);
+}
+
+/* ---------- 通用卡牌布局容器（NCardPreviewContainer） ----------
+   桌面端居中横排，按可用宽度在原版 325 逻辑像素间距（网页 0.5 倍约 34px 间隙）
+   与最小 10px 间隙之间收敛；窄屏仍沿用 .hand 的网格/自动换行布局。 */
+.card-layout-row { justify-content: center; }
+@media (min-width: 721px) and (pointer: fine) {
+  .card-layout-row { column-gap: var(--card-gap, 10px); }
+}
+.selection-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 4px 10px;
+}
+.selection-head .game-banner { margin-bottom: 4px; }
+.bundle-select-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px 10px;
+}
+.bundle-select-head .game-banner { margin-bottom: 4px; }
+.game-tickbox:focus { outline: none; }

@@ -16,7 +16,7 @@
     }
     #bootSplash.hide { opacity: 0; pointer-events: none; }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261226-cursor12" />
+  <link rel="stylesheet" href="./style.css?v=20261226-cursor13" />
 </head>
 <body>
   <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
@@ -65,6 +65,9 @@
 
   <div class="upgrademodal" id="upgradeModal" hidden></div>
 
+  <!-- 通用滚动容器层：对应原版 NScrollableContainer / NScrollbar，固定定位在可滚动区域右侧 -->
+  <div class="gscroll-layer" id="gameScrollbarLayer" aria-hidden="true"></div>
+
   <div class="hovertip" id="hoverTip" hidden></div>
   <div class="hovertip-extra" id="hoverTipExtra" hidden></div>
 
@@ -78,6 +81,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261226-cursor12"></script>
+  <script src="./app.js?v=20261226-cursor13"></script>
 </body>
 </html>
