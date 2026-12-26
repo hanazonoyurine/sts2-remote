@@ -9331,6 +9331,59 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('scroll', repositionHoverTips, true);
 window.addEventListener('resize', repositionHoverTips);
 
+/* ---------------- 返回/确认键拖出移回状态机 ----------------
+   对齐游戏 NBackButton 修复后的交互逻辑：
+   - 按下进入 armed + pressed；按住拖出按钮时只恢复未按下外观（is-pressed 移除），保留 armed；
+   - 按住移回按钮时跳过 hover 放大/金边（is-armed 屏蔽 :hover），重新进入 pressed；
+   - 在按钮内松开走原生 click 正常触发一次；在按钮外松开只清理状态，再移回就是普通 hover。 */
+const gameButtonPresses = new Map(); // pointerId -> { el, inside }
+function clearGameButtonPress(pointerId) {
+  const st = gameButtonPresses.get(pointerId);
+  if (!st) return;
+  st.el.classList.remove('is-armed', 'is-pressed');
+  gameButtonPresses.delete(pointerId);
+}
+function clearAllGameButtonPresses() {
+  for (const id of [...gameButtonPresses.keys()]) clearGameButtonPress(id);
+}
+function gameButtonHitTest(el, x, y) {
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && (hit === el || el.contains(hit));
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !e.target || !e.target.closest) return;
+  const el = e.target.closest('button.game-back, button.game-confirm');
+  if (!el || el.disabled) return;
+  for (const [id, st] of [...gameButtonPresses]) {
+    if (st.el === el) clearGameButtonPress(id);
+  }
+  gameButtonPresses.set(e.pointerId, { el, inside: true });
+  el.classList.add('is-armed', 'is-pressed');
+}, true);
+window.addEventListener('pointermove', (e) => {
+  const st = gameButtonPresses.get(e.pointerId);
+  if (!st) return;
+  if (!st.el.isConnected) { clearGameButtonPress(e.pointerId); return; }
+  // 鼠标已在页面外松开导致漏掉 pointerup 时，用 buttons 兜底清理
+  if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+    clearGameButtonPress(e.pointerId);
+    return;
+  }
+  const inside = gameButtonHitTest(st.el, e.clientX, e.clientY);
+  if (inside === st.inside) return;
+  st.inside = inside;
+  st.el.classList.toggle('is-pressed', inside);
+}, true);
+function finishGameButtonPointer(e) {
+  if (gameButtonPresses.has(e.pointerId)) clearGameButtonPress(e.pointerId);
+}
+window.addEventListener('pointerup', finishGameButtonPointer, true);
+window.addEventListener('pointercancel', finishGameButtonPointer, true);
+window.addEventListener('blur', clearAllGameButtonPresses);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearAllGameButtonPresses();
+});
+
 /* ---------------- 入口优化：页面不跳，只把数据通道切到家宽 IPv6 ---------------- */
 /* 和后台 optimizeEntry 同一套思路：先探一下直连可达性，通就把 API 基址换过去，
    页面本身留在原来的源站，所以没有刷新、没有闪屏、选择到哪一局都不中断。

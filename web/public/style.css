@@ -676,17 +676,18 @@ body.mobile-ui .blitzmap { height: 40px; }
   top: calc(5.5 * var(--gbu));
   background-image: var(--game-confirm-tick-url);
 }
-/* 悬停/键盘聚焦：对齐 OnFocus，0.05s 放大到 1.05 并淡入金色描边 */
-.game-back:hover:not(:disabled),
+/* 悬停/键盘聚焦：对齐 OnFocus，0.05s 放大到 1.05 并淡入金色描边。
+   按住后即使拖回按钮（.is-armed）也不能进入悬停放大，改由 .is-pressed 重播按下视觉。 */
+.game-back:not(.is-armed):hover:not(:disabled),
 .game-back:focus-visible:not(:disabled),
-.game-confirm:hover:not(:disabled),
+.game-confirm:not(.is-armed):hover:not(:disabled),
 .game-confirm:focus-visible:not(:disabled) {
   transform: scale(1.05);
   transition-duration: .05s;
 }
-.game-back:hover:not(:disabled)::before,
+.game-back:not(.is-armed):hover:not(:disabled)::before,
 .game-back:focus-visible:not(:disabled)::before,
-.game-confirm:hover:not(:disabled)::before,
+.game-confirm:not(.is-armed):hover:not(:disabled)::before,
 .game-confirm:focus-visible:not(:disabled)::before {
   opacity: 1;
   transition: opacity .05s ease;
@@ -701,25 +702,52 @@ button.game-confirm:focus-visible:not(:disabled) {
   border-color: transparent;
   background: transparent;
 }
-/* 按下：返回键缩回 1.0，确认键缩到 0.95；两者底图与图标同步压暗、描边淡出 */
+/* 按下：返回键缩回 1.0，确认键缩到 0.95；两者底图与图标同步压暗、描边淡出。
+   .is-pressed 由 app.js 的拖出/移回状态机控制，与原生 :active 共用同一组样式。 */
+.game-back.is-pressed:not(:disabled),
 .game-back:active:not(:disabled) {
   transform: scale(1);
   transition-duration: .25s;
 }
+.game-confirm.is-pressed:not(:disabled),
 .game-confirm:active:not(:disabled) {
   transform: scale(.95);
   transition-duration: .25s;
 }
+.game-back.is-pressed:not(:disabled)::before,
+.game-confirm.is-pressed:not(:disabled)::before,
 .game-back:active:not(:disabled)::before,
 .game-confirm:active:not(:disabled)::before {
   opacity: 0;
   transition-duration: .25s;
 }
+.game-back.is-pressed:not(:disabled)::after,
+.game-back.is-pressed:not(:disabled) .game-back-arrow,
+.game-confirm.is-pressed:not(:disabled)::after,
+.game-confirm.is-pressed:not(:disabled) .game-confirm-tick,
 .game-back:active:not(:disabled)::after,
 .game-back:active:not(:disabled) .game-back-arrow,
 .game-confirm:active:not(:disabled)::after,
 .game-confirm:active:not(:disabled) .game-confirm-tick {
   filter: brightness(.75);
+  transition-duration: .25s;
+}
+/* 按住拖出按钮：恢复未按下外观但保留 is-armed（浏览器会让 :active 滞留，需更高优先级压掉） */
+.game-back.is-armed:not(.is-pressed):not(:disabled),
+.game-confirm.is-armed:not(.is-pressed):not(:disabled) {
+  transform: scale(1);
+  transition-duration: .5s;
+}
+.game-back.is-armed:not(.is-pressed):not(:disabled)::before,
+.game-confirm.is-armed:not(.is-pressed):not(:disabled)::before {
+  opacity: 0;
+  transition-duration: .5s;
+}
+.game-back.is-armed:not(.is-pressed):not(:disabled)::after,
+.game-back.is-armed:not(.is-pressed):not(:disabled) .game-back-arrow,
+.game-confirm.is-armed:not(.is-pressed):not(:disabled)::after,
+.game-confirm.is-armed:not(.is-pressed):not(:disabled) .game-confirm-tick {
+  filter: brightness(1);
   transition-duration: .25s;
 }
 .game-back:disabled,
