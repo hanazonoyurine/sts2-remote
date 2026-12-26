@@ -2145,6 +2145,8 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
   background: rgba(0, 0, 0, .32);
   border-radius: 10px;
 }
+/* 非原画模式：进阶条在角色头像行上方（与原画模式的上下顺序一致） */
+.asc-panel + .char-grid { margin-top: 10px; }
 .asc-row {
   display: flex;
   align-items: center;
@@ -2700,6 +2702,8 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 移动端主内容区统一贴底：短内容靠向底栏，长内容自动归零仍可从头滚动 */
 body.mobile-ui main > :first-child { margin-top: auto; }
+/* 选角界面移动端：整块面板抬到左下返回键/右下确认键上方，避免固定按钮遮住进阶箭头或角色头像 */
+body.mobile-ui main > .char-select-screen { margin-bottom: 184px; }
 /* 带右下角 NProceedButton 的界面：贴底面板给前进键留出高度，避免盖住最后一项 */
 body.mobile-ui main:has(> .game-proceed) > :first-child {
   margin-bottom: 148px;

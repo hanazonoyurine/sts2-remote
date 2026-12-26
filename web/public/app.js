@@ -6525,8 +6525,8 @@ function renderCharacterSelect() {
           ${info}
         </div>
       </div>
-      <div class="char-grid"${gridVars ? ` style="${gridVars}"` : ''}>${list}</div>
       ${charSelectAscensionHtml(cs, tinyUrl)}
+      <div class="char-grid"${gridVars ? ` style="${gridVars}"` : ''}>${list}</div>
       <div class="char-actions">
         <div class="char-actions-back">${footBack}</div>
         <div class="char-actions-mid">${footMid}</div>
