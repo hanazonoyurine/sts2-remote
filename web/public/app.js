@@ -8670,7 +8670,7 @@ function renderPotionModal() {
       `<button class="ghost potionmodal-target" data-potion-target="${t.index}">
         <span>${esc(t.name)}</span>${t.hp ? `<span class="dim">${esc(t.hp)}</span>` : ''}
       </button>`).join('') || '<div class="potionmodal-empty">没有可选目标</div>'}</div>
-      <button class="ghost potionmodal-back" data-potion-back="1">返回</button>`;
+      ${gameBackButtonHtml({ attrs: 'data-potion-back="1"', label: '返回' })}`;
   } else {
     const canUse = !!p.can_use && has('use_potion') && (!p.requires_target || (p.valid_target_indices || []).length > 0);
     const canDiscard = !!p.can_discard && has('discard_potion');
