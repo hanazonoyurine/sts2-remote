@@ -1284,11 +1284,9 @@ html[lang="en"] .ri { font-style: italic; }
   animation: fxSine 1.3333s linear infinite;
   animation-delay: var(--sine-d, 0s);
 }
-/* RichTextJitter: 每字独立噪声，speed 600 */
-.fx-jitter {
-  animation: fxJitter .3s linear infinite;
-  animation-delay: var(--jit-d, 0s);
-}
+/* RichTextJitter: 原版逐字 FastNoiseLite Perlin 8 层噪声（gain 0.8），
+   位移幅值 3/26em 随字号缩放，由 app.js 的 rAF 采样写入 transform（见 jitterFbm）。 */
+.fx-jitter { will-change: transform; }
 /* RichTextThinkyDots: 周期 4.4s，每字间隔 0.1s，num<0.4 时向上 1.5*sin */
 .fx-thinky-dots {
   animation: fxThinkyDots 4.4s linear infinite;
@@ -1327,15 +1325,6 @@ html[lang="en"] .ri { font-style: italic; }
   25% { transform: translateY(0.8px); }
   62.5%, 87.5% { transform: translateY(-0.566px); }
   75% { transform: translateY(-0.8px); }
-}
-@keyframes fxJitter {
-  0% { transform: translate(0, 0); }
-  16% { transform: translate(-2px, 1.4px); }
-  33% { transform: translate(1.8px, -1.6px); }
-  50% { transform: translate(-1.2px, -2px); }
-  66% { transform: translate(1.4px, 1.8px); }
-  83% { transform: translate(-1.8px, 1px); }
-  100% { transform: translate(0, 0); }
 }
 @keyframes fxThinkyDots {
   0% { transform: translateY(0); }

@@ -339,6 +339,78 @@ const RICH_EFFECT_TAGS = {
 const SCRAMBLE_CHARS = '<!0{541#00>';
 const SCRAMBLE_EPOCH = performance.now();
 let scrambleTimer = 0;
+/* RichTextJitter 原版：FastNoiseLite Perlin，8 层 octave、gain 0.8，
+   每字 X 种子 (index+1)*131、Y 种子 (index+1)*737，输入时间 elapsed*600（默认 frequency 0.01 → t*6）。
+   原版 offset = noise * 3 逻辑像素，事件描述字号 26px，所以相对字号幅度为 3/26 em。 */
+const JITTER_AMPLITUDE_EM = 3 / 26;
+const JITTER_NOISE_TIME_SCALE = 6;
+const JITTER_EPOCH = performance.now();
+const JITTER_MOTION_QUERY = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+let jitterRaf = 0;
+function jitterHash(seed, cell) {
+  let h = Math.imul(seed | 0, 374761393) ^ Math.imul(cell | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0);
+}
+function jitterNoise1D(seed, x) {
+  const cell = Math.floor(x);
+  const f = x - cell;
+  const fade = f * f * f * (f * (f * 6 - 15) + 10);
+  const g0 = (jitterHash(seed, cell) / 4294967295) * 2 - 1;
+  const g1 = (jitterHash(seed, cell + 1) / 4294967295) * 2 - 1;
+  const v0 = g0 * f;
+  const v1 = g1 * (f - 1);
+  return (v0 + (v1 - v0) * fade) * 2;
+}
+function jitterFbm(seed, x) {
+  let sum = 0;
+  let amp = 1;
+  let freq = 1;
+  let norm = 0;
+  for (let oct = 0; oct < 8; oct += 1) {
+    sum += jitterNoise1D((seed + oct * 1013) | 0, x * freq) * amp;
+    norm += amp;
+    amp *= 0.8;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+function jitterReducedMotion() {
+  return !!(JITTER_MOTION_QUERY ? JITTER_MOTION_QUERY.matches : scrambleReducedMotion());
+}
+function updateJitterText(now) {
+  jitterRaf = 0;
+  const nodes = document.querySelectorAll('.fx-jitter');
+  if (!nodes.length) return;
+  if (jitterReducedMotion()) {
+    for (const el of nodes) {
+      if (el.style.transform) el.style.transform = '';
+    }
+    return;
+  }
+  const t = ((now - JITTER_EPOCH) / 1000) * JITTER_NOISE_TIME_SCALE;
+  for (const el of nodes) {
+    const idx = parseInt(el.getAttribute('data-jit-i') || '0', 10) || 0;
+    const nx = jitterFbm((idx + 1) * 131, t);
+    const ny = jitterFbm((idx + 1) * 737, t);
+    el.style.transform = `translate(${(nx * JITTER_AMPLITUDE_EM).toFixed(4)}em,${(ny * JITTER_AMPLITUDE_EM).toFixed(4)}em)`;
+  }
+  jitterRaf = requestAnimationFrame(updateJitterText);
+}
+function ensureJitterLoop() {
+  if (jitterRaf) return;
+  if (jitterReducedMotion()) return;
+  jitterRaf = requestAnimationFrame(updateJitterText);
+}
+if (JITTER_MOTION_QUERY && typeof JITTER_MOTION_QUERY.addEventListener === 'function') {
+  JITTER_MOTION_QUERY.addEventListener('change', () => {
+    if (jitterReducedMotion()) {
+      document.querySelectorAll('.fx-jitter').forEach((el) => { el.style.transform = ''; });
+    } else {
+      ensureJitterLoop();
+    }
+  });
+}
 function scrambleReducedMotion() {
   return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
@@ -621,6 +693,7 @@ function rich(text, cardLinkTitles) {
   });
   const out = [];
   const stack = [];
+  let hasJitter = false;
   const resPathRe = /res:\/\/images\/packed\/sprite_fonts\/([a-z0-9_]+)\.png/g;
   const emitPlain = (str) => {
     out.push(esc(str).replace(resPathRe, (m, name) => {
@@ -646,7 +719,7 @@ function rich(text, cardLinkTitles) {
           style = `--sine-d:-${(idx * 0.066667).toFixed(3)}s`;
         } else if (eff.type === 'jitter') {
           cls += ' fx-jitter';
-          style = `--jit-d:-${(idx * 0.037).toFixed(3)}s`;
+          attrs = ` data-jit-i="${idx}"`;
         } else if (eff.type === 'thinky') {
           cls += ' fx-thinky-dots';
           style = `--dots-d:${(idx * 0.1).toFixed(3)}s`;
@@ -751,6 +824,8 @@ function rich(text, cardLinkTitles) {
         eff.flyDur = 1 / 3;
         eff.flyDelayStep = 0.015 / 3;
         eff.flyRot = eff.flyX < 1 ? 20 : -20;
+      } else if (effType === 'jitter') {
+        hasJitter = true;
       } else if (effType === 'scramble') {
         // RichTextScramble: 4Hz*speed 轮换 "<!0{541#00>"；存在 showBaseChar 时 sin>0 显示原字
         const sp = num(p.speed, 1);
@@ -765,6 +840,10 @@ function rich(text, cardLinkTitles) {
     // 未实现的标签（如 fade_in/fly_in 等）：去掉标记，保留内部文字
   }
   emitText(src.slice(last));
+  if (hasJitter) {
+    if (typeof queueMicrotask === 'function') queueMicrotask(ensureJitterLoop);
+    else setTimeout(ensureJitterLoop, 0);
+  }
   while (stack.length) {
     const e = stack.pop();
     if (e.close) out.push(e.close);
