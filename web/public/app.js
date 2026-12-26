@@ -4367,7 +4367,7 @@ function playGameButtonEnter(el) {
   el.classList.add('is-entering');
 }
 function syncGameButtonEntrance(forceAll) {
-  const list = document.querySelectorAll('.game-back, .game-confirm');
+  const list = document.querySelectorAll('.game-btn, .game-back, .game-confirm, .game-proceed');
   list.forEach((el) => {
     const visible = el.getClientRects().length > 0;
     const wasVisible = !!gameButtonSeen.get(el);
@@ -4380,7 +4380,7 @@ function syncGameButtonEntrance(forceAll) {
   });
 }
 document.addEventListener('animationend', (e) => {
-  if (e.animationName === 'game-btn-in-left' || e.animationName === 'game-btn-in-right') {
+  if (e.animationName === 'game-btn-in-left' || e.animationName === 'game-btn-in-right' || e.animationName === 'game-proceed-in') {
     if (e.target && e.target.classList) e.target.classList.remove('is-entering');
   }
 });
@@ -4655,17 +4655,19 @@ function optionBtn(action, label, opts) {
 
 function has(a) { return hasAction(state, a); }
 
-/* 通用游戏风格按钮：对应游戏 NBackButton（红色返回横幅）与 NConfirmButton（蓝色确认横幅）。
+/* 通用游戏风格按钮：对应游戏 NBackButton（红色返回横幅）、NConfirmButton（蓝色确认横幅）与
+   NProceedButton（右下角前进/跳过/继续箭头）；三者共用 .game-btn 基类（出现检测、按压、拖出移回）。
    opts:
      act         动作名或完整 data-act 负载对象（普通按钮）
      pauseAction 暂停菜单的 data-pause-action 值
      attrs       额外原生属性（如 data-upgrade-cancel="1"）
-     label       无障碍名称 / 悬浮提示
+     label       无障碍名称 / 悬浮提示 / 前进键可见文字
      disabled    禁用
-     className   追加类名（如 pause-back 定位类） */
+     className   追加类名（如 pause-back 定位类）
+     pulse       仅前进键：是否开启描边呼吸（默认 true，商人房间 false） */
 function gameBackButtonHtml(opts) {
   const o = opts || {};
-  const cls = `game-back${o.className ? ` ${o.className}` : ''}`;
+  const cls = `game-btn game-back${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
   if (o.pauseAction) attrs += ` data-pause-action="${esc(o.pauseAction)}"`;
   if (o.act) {
@@ -4678,7 +4680,7 @@ function gameBackButtonHtml(opts) {
 }
 function gameConfirmButtonHtml(opts) {
   const o = opts || {};
-  const cls = `game-confirm${o.className ? ` ${o.className}` : ''}`;
+  const cls = `game-btn game-confirm${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
   if (o.act) {
     const payload = typeof o.act === 'string' ? { action: o.act } : o.act;
@@ -4687,6 +4689,18 @@ function gameConfirmButtonHtml(opts) {
   if (o.attrs) attrs += ` ${o.attrs}`;
   const label = o.label || '确认';
   return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-btn-shadow" aria-hidden="true"></span><span class="game-confirm-tick" aria-hidden="true"></span></button>`;
+}
+function gameProceedButtonHtml(opts) {
+  const o = opts || {};
+  const cls = `game-btn game-proceed${o.pulse === false ? '' : ' is-pulsing'}${o.className ? ` ${o.className}` : ''}`;
+  let attrs = '';
+  if (o.act) {
+    const payload = typeof o.act === 'string' ? { action: o.act } : o.act;
+    attrs += ` data-act='${esc(JSON.stringify(payload))}'`;
+  }
+  if (o.attrs) attrs += ` ${o.attrs}`;
+  const label = o.label || '继续';
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}"><span class="game-btn-shadow" aria-hidden="true"></span><span class="game-proceed-label" aria-hidden="true">${esc(label)}</span></button>`;
 }
 
 /* ---------------- 卡牌描述着色还原 ----------------
@@ -7828,11 +7842,12 @@ function renderReward() {
   const canSkip = !!(rw.can_proceed && !rw.pending_card_choice);
   const hasRemainingRewards = (rw.rewards || []).some((r) => r && r.claimable !== false);
   const skipAllAvailable = has('skip_rewards');
-  const footer = cards ? '' : (canSkip
-    ? optionBtn(hasRemainingRewards && skipAllAvailable ? 'skip_rewards' : (hasRemainingRewards ? 'resolve_rewards' : 'collect_rewards_and_proceed'),
-      hasRemainingRewards ? '全部跳过' : '前进',
-      { payload: hasRemainingRewards && !skipAllAvailable ? { action: 'resolve_rewards', option_index: -1 } : null })
-    : '');
+  const proceedAction = hasRemainingRewards && skipAllAvailable ? 'skip_rewards' : (hasRemainingRewards ? 'resolve_rewards' : 'collect_rewards_and_proceed');
+  const proceedLabel = hasRemainingRewards ? '全部跳过' : '前进';
+  const proceedAct = hasRemainingRewards && !skipAllAvailable ? { action: 'resolve_rewards', option_index: -1 } : { action: proceedAction };
+  const footer = cards || !canSkip ? '' : gameProceedButtonHtml({
+    act: proceedAct, label: proceedLabel, disabled: busy,
+  });
   const cardSkipBtns = has('skip_reward_cards') && !alts ? optionBtn('skip_reward_cards', '跳过') : '';
   const cardPanel = (cards || alts) ? `<div class="panel"><h3>选择一张牌</h3>
     ${cards ? `<div class="hand">${cards}</div>` : ''}
@@ -7841,7 +7856,7 @@ function renderReward() {
   return `
     ${items ? `<div class="panel"><h3>${t('COMBAT_REWARD_HEADER_LOOT', '搜刮！')}</h3><div class="col">${items}</div></div>` : ''}
     ${cardPanel}
-    ${footer ? `<div class="panel"><div class="col">${footer}</div></div>` : ''}
+    ${footer}
   `;
 }
 
@@ -7884,8 +7899,8 @@ function renderEvent() {
       ${ancientTalkHtml(ev)}
       ${ev.description ? `<p style="color:#c3cad6;margin:0 0 12px" data-tip-keywords="${esc(ev.description)}">${rich(ev.description)}</p>` : ''}
       <div class="col">${opts || '<span class="empty">没有可选选项</span>'}</div>
-      ${has('proceed') ? `<div class="col" style="margin-top:12px">${optionBtn('proceed', t('PROCEED.title', '继续'))}</div>` : ''}
-    </div>`;
+    </div>
+    ${has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED.title', '继续'), disabled: busy }) : ''}`;
 }
 
 function renderRest() {
@@ -7897,8 +7912,7 @@ function renderRest() {
   )).join('');
   return `<div class="panel"><h3>${t('PROMPT', '我该做什么呢？')}</h3>
     ${opts ? `<div class="col">${opts}</div>` : (canGo ? '' : '<div class="col"><span class="empty">没有选项</span></div>')}
-    ${canGo ? `<div class="col" style="margin-top:${opts ? 12 : 0}px">${optionBtn('proceed', t('PROCEED_BUTTON', '继续前进'))}</div>` : ''}
-  </div>`;
+  </div>${canGo ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED_BUTTON', '继续前进'), disabled: busy }) : ''}`;
 }
 
 /* 遗物 ID → 图标文件名：默认取小写，个别遗物图标带角色后缀或特殊命名 */
@@ -7936,8 +7950,8 @@ function renderChest() {
       <h3>${t('TREASURE_BANNER', '里面有什么？')}</h3>
       ${!ch.is_opened ? `<div class="col">${optionBtn('open_chest', '打开宝箱')}</div>` : ''}
       ${relics ? `<div class="col">${relics}</div>` : ''}
-      ${has('proceed') ? `<div class="col" style="margin-top:12px">${optionBtn('proceed', claimed ? t('PROCEED_BUTTON', '前进') : '跳过')}</div>` : ''}
-    </div>`;
+    </div>
+    ${has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: claimed ? t('PROCEED_BUTTON', '前进') : '跳过', disabled: busy }) : ''}`;
 }
 
 function renderRelicSelection() {
@@ -8110,8 +8124,8 @@ function renderCrystalSphere() {
         <span><i class="cs-dot cs-dot-good"></i>奖励</span>
         <span><i class="cs-dot cs-dot-bad"></i>诅咒</span>
       </div>
-      ${finished || has('proceed') ? `<div class="row crystal-actions">${has('proceed') ? actionBtn('proceed', finished ? '继续' : '前进', { primary: finished }) : ''}</div>` : ''}
-    </div>`;
+    </div>
+    ${has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: finished ? '继续' : '前进', disabled: busy }) : ''}`;
 }
 
 const TIMELINE_STATE_META = {
@@ -8449,9 +8463,9 @@ function shopRoomHtml() {
       </div>
       <div class="col shop-room-actions">
         ${optionHtml(0, '打开货架', '', { action: 'open_shop_inventory' }, busy || !canOpen)}
-        ${has('proceed') ? optionBtn('proceed', t('PROCEED_BUTTON', '前进'), { cls: 'shop-proceed-btn' }) : ''}
       </div>
-    </div>`;
+    </div>
+    ${has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED_BUTTON', '前进'), disabled: busy, pulse: false }) : ''}`;
 }
 
 function renderShop() {
@@ -9394,7 +9408,7 @@ function gameButtonHitTest(el, x, y) {
 }
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !e.target || !e.target.closest) return;
-  const el = e.target.closest('button.game-back, button.game-confirm');
+  const el = e.target.closest('button.game-btn, button.game-back, button.game-confirm, button.game-proceed');
   if (!el || el.disabled) return;
   for (const [id, st] of [...gameButtonPresses]) {
     if (st.el === el) clearGameButtonPress(id);

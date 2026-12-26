@@ -45,6 +45,8 @@
   --game-confirm-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fconfirm_button");
   --game-confirm-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fconfirm_button_outline");
   --game-confirm-tick-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fconfirm_button_tick");
+  --game-proceed-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fproceed_button");
+  --game-proceed-outline-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fproceed_button_outline");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -551,8 +553,8 @@ body.mobile-ui .blitzmap { height: 40px; }
 .pause-btn:disabled { opacity: .42; filter: grayscale(.65); cursor: default; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
 
-/* ---------- 通用游戏按钮：NBackButton / NConfirmButton ----------
-   游戏内两枚按钮共用同一套红/蓝横幅贴图与交互：
+/* ---------- 通用游戏按钮：NBackButton / NConfirmButton / NProceedButton ----------
+   游戏内三枚按钮共用同一套贴图按钮交互：
    - 底图/描边同用 300×202 画布，按钮盒对应底图可见内容区域；--gbu 是缩放单位，
      默认 1px（网页面板/页脚尺寸），全屏选角按 --u 放大。
    - 悬停 0.05s 放大到 1.05 并淡入金色描边；移出 0.5s Expo Out 缩回 1.0、描边淡出；
@@ -562,7 +564,8 @@ body.mobile-ui .blitzmap { height: 40px; }
      返回键按下缩回 1.0、确认键到 0.95，底图与图标按游戏 modulate
      Colors.Gray 实测结果压暗到 75%（保留色相），描边淡出。 */
 .game-back,
-.game-confirm {
+.game-confirm,
+.game-proceed {
   --gbu: 1px;
   position: relative;
   display: inline-block;
@@ -795,10 +798,200 @@ button.game-confirm:focus-visible:not(:disabled) {
   .game-confirm.is-entering { animation: none; }
 }
 .game-back:disabled,
-.game-confirm:disabled {
+.game-confirm:disabled,
+.game-proceed:disabled {
   opacity: .4;
   cursor: not-allowed;
   filter: grayscale(.4);
+}
+
+/* ---------- NProceedButton（前进/跳过/继续） ----------
+   对应 scenes/ui/proceed_button.tscn：根 269×108、右/下锚点偏移 -68/-208，右侧滑入。
+   贴图 393×192 按场景 Image 实际显示 296×144.55 逻辑px、×0.668 换算：
+   整图 197.73×96.60，透明边距后可见内容 190.69×88.55；按钮盒对齐可见内容。
+   根位置沿用返回/确认键的贴边基准并比它们低 24px（原版 208 vs 244 逻辑px），
+   可见内容右距由原版 68 逻辑px 换算约 38px。 */
+.game-proceed {
+  position: fixed;
+  right: 38px;
+  bottom: 98px;
+  z-index: 30;
+  pointer-events: auto;
+  transform-origin: 50% 50%;
+  width: calc(190.69 * var(--gbu));
+  height: calc(88.55 * var(--gbu));
+  isolation: isolate;
+  overflow: visible;
+}
+.game-proceed .game-btn-shadow {
+  left: calc(4.5 * var(--gbu));
+  top: calc(3.99 * var(--gbu));
+  width: calc(197.73 * var(--gbu));
+  height: calc(96.6 * var(--gbu));
+  background-image: var(--game-proceed-url);
+}
+.game-proceed::before,
+.game-proceed::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: calc(197.73 * var(--gbu));
+  height: calc(96.6 * var(--gbu));
+  left: calc(-3.52 * var(--gbu));
+  top: calc(-4.03 * var(--gbu));
+}
+.game-proceed::after {
+  z-index: 2;
+  background: var(--game-proceed-url) 0 0 / 100% 100% no-repeat;
+  transition: filter .25s ease;
+}
+/* 原版 Outline：self_modulate #FFCC00，加色混合；默认由呼吸动画控制 alpha 0.25↔0.75 */
+.game-proceed::before {
+  z-index: 1;
+  left: calc(-3.52 * var(--gbu));
+  top: calc(-4.03 * var(--gbu));
+  background-color: #ffcc00;
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+  -webkit-mask: var(--game-proceed-outline-url) 0 0 / 100% 100% no-repeat;
+  mask: var(--game-proceed-outline-url) 0 0 / 100% 100% no-repeat;
+  transition: opacity .5s ease;
+}
+@supports not (mix-blend-mode: plus-lighter) {
+  .game-proceed::before { mix-blend-mode: screen; }
+}
+.game-proceed-label {
+  position: absolute;
+  z-index: 3;
+  left: calc(34.55 * var(--gbu));
+  top: calc(5.33 * var(--gbu));
+  width: calc(119.57 * var(--gbu));
+  height: calc(91.52 * var(--gbu));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: var(--font-game-ui);
+  font-size: calc(22.71 * var(--gbu));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  color: var(--game-cream);
+  /* 原版 MegaLabel：font_size 34 / outline_size 12 / 阴影 (3,2)，按 0.668 换算；
+     项目内已实测原版 outline_size 的外描边半径约为 1/4 值（见牌堆数字与选角标题），
+     即 12 → 3 逻辑px → 2.004px；-webkit-text-stroke 内外各半，用 4.01px 配合
+     paint-order: stroke fill 得到 2px 外描边。 */
+  -webkit-text-stroke: calc(4.01 * var(--gbu)) #571008;
+  paint-order: stroke fill;
+  text-shadow: calc(2 * var(--gbu)) calc(1.34 * var(--gbu)) 0 rgba(0, 0, 0, .12549);
+  transition: filter .25s ease;
+}
+.game-proceed.is-pulsing::before {
+  animation: game-proceed-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes game-proceed-pulse {
+  from { opacity: .25; }
+  to { opacity: .75; }
+}
+/* 出现：0.5s Expo Out 从右侧 HidePos (+400 逻辑px → +267.2px) 滑到 ShowPos，
+   同时底图/文字由 Gray(.75 亮度) 恢复正常，描边 alpha 0 → 0.25 后接入呼吸。 */
+@keyframes game-proceed-in {
+  from { translate: calc(267.2 * var(--gbu)) 0px; }
+  to { translate: 0px 0px; }
+}
+@keyframes game-proceed-color-in {
+  from { filter: brightness(.75); }
+  to { filter: brightness(1); }
+}
+@keyframes game-proceed-outline-in {
+  from { opacity: 0; }
+  to { opacity: .25; }
+}
+.game-proceed.is-entering {
+  animation: game-proceed-in .5s cubic-bezier(.16, 1, .3, 1) both;
+}
+.game-proceed.is-entering::after,
+.game-proceed.is-entering .game-proceed-label {
+  animation: game-proceed-color-in .5s linear both;
+}
+.game-proceed.is-entering::before {
+  animation: game-proceed-outline-in .5s linear both;
+}
+/* 悬停/聚焦：0.05s 放大 1.05，HSV 明度 1 → 1.4，描边拉到 alpha 1 并停掉呼吸 */
+.game-proceed:not(.is-armed):hover:not(:disabled),
+.game-proceed:focus-visible:not(:disabled) {
+  transform: scale(1.05);
+  transition-duration: .05s;
+}
+.game-proceed:not(.is-armed):hover:not(:disabled)::after,
+.game-proceed:focus-visible:not(:disabled)::after,
+.game-proceed:not(.is-armed):hover:not(:disabled) .game-proceed-label,
+.game-proceed:focus-visible:not(:disabled) .game-proceed-label {
+  filter: brightness(1.3) saturate(1.04);
+  transition-duration: .05s;
+}
+.game-proceed:not(.is-armed):hover:not(:disabled)::before,
+.game-proceed:focus-visible:not(:disabled)::before {
+  animation: none;
+  opacity: 1;
+  transition: opacity .05s ease;
+}
+button.game-proceed:hover:not(:disabled),
+button.game-proceed:active:not(:disabled),
+button.game-proceed:focus-visible:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+/* 按下：0.5s Expo Out 缩到 0.95，底图/文字压到 Gray，描边淡出并停掉呼吸 */
+.game-proceed.is-pressed:not(:disabled),
+.game-proceed:active:not(:disabled) {
+  transform: scale(.95);
+  transition-duration: .5s;
+}
+.game-proceed.is-pressed:not(:disabled)::before,
+.game-proceed:active:not(:disabled)::before {
+  animation: none;
+  opacity: 0;
+  transition-duration: .5s;
+}
+.game-proceed.is-pressed:not(:disabled)::after,
+.game-proceed.is-pressed:not(:disabled) .game-proceed-label,
+.game-proceed:active:not(:disabled)::after,
+.game-proceed:active:not(:disabled) .game-proceed-label {
+  filter: brightness(.75);
+  transition-duration: .25s;
+}
+/* 按住拖出：恢复未按下外观并保留 is-armed；浏览器会让 :active 滞留，需显式压掉按下态 */
+.game-proceed.is-armed:not(.is-pressed):not(:disabled) {
+  transform: scale(1);
+  transition-duration: .5s;
+}
+.game-proceed.is-armed:not(.is-pressed):not(:disabled)::before {
+  animation: none;
+  opacity: 0;
+  transition-duration: .5s;
+}
+.game-proceed.is-pulsing.is-armed:not(.is-pressed):not(:disabled)::before {
+  animation: game-proceed-pulse 1s ease-in-out infinite alternate;
+  opacity: .25;
+}
+.game-proceed.is-armed:not(.is-pressed):not(:disabled)::after,
+.game-proceed.is-armed:not(.is-pressed):not(:disabled) .game-proceed-label {
+  filter: brightness(1);
+  transition-duration: .25s;
+}
+.game-proceed:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-proceed.is-pulsing::before { animation: none; opacity: .5; }
+  .game-proceed.is-entering,
+  .game-proceed.is-entering::before,
+  .game-proceed.is-entering::after,
+  .game-proceed.is-entering .game-proceed-label { animation: none; }
+  .game-proceed.is-entering::before { opacity: .5; }
 }
 /* 页脚/弹窗里的通用按钮操作栏：返回靠左、确认靠右、其余文字按钮居中 */
 .game-action-bar {
@@ -2535,6 +2728,10 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 移动端主内容区统一贴底：短内容靠向底栏，长内容自动归零仍可从头滚动 */
 body.mobile-ui main > :first-child { margin-top: auto; }
+/* 带右下角 NProceedButton 的界面：贴底面板给前进键留出高度，避免盖住最后一项 */
+body.mobile-ui main:has(> .game-proceed) > :first-child {
+  margin-bottom: 148px;
+}
 
 /* 窄屏：藏掉屏幕名，条目本身不换行，整体允许换行到第二行 */
 @media (max-width: 420px) {
