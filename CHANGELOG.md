@@ -26,7 +26,7 @@
 - 修复手机端刚打开页面时所有图标先显示成白色块的问题：`BLANK_ICON` 占位图原本是不透明的纯白 1×1 GIF，改成真正的透明 GIF；同时把图标清单 `/data/assets` 提前与游戏状态、本地化并行请求，并把清单缓存到 `localStorage`，再次打开可直接用缓存清单渲染图标，不再等清单回来。
 - 静态数据请求（`/data/*`）从 `no-store` 改为按 ETag 重验证（`cache: 'no-cache'`），本地网关反代透传 `If-None-Match` 与 `ETag`；重复打开页面命中 304 可省去重复下载本地化（约 660KB）、资源清单等数据。
 - 修复 iOS Safari 移动端「精简卡牌描述」下宽卡牌文字被系统自动放大（Text Autosizing）的问题：全局设置 `-webkit-text-size-adjust: 100%` 与 `text-size-adjust: 100%`，关闭自动字号调整，手牌字号统一按 CSS 设定渲染。
-- 修复游戏 `NBackButton.OnUnfocus` 的缩放目标 bug：原实现把悬停结束后的 scale 补间目标写成了 `_hoverScale`(1.05)，导致返回键首次悬停放大后不会缩回；Mod 通过 Harmony transpiler 将该处字段加载改为 `_downScale`(1.0)，保留原 0.5s Expo Out 回缩与描边淡出。
+- 修复游戏 `NBackButton.OnUnfocus` 的缩放目标 bug：原实现把悬停结束后的 scale 补间目标写成了 `_hoverScale`(1.05)，导致返回键首次悬停放大后不会缩回；Mod 通过 Harmony transpiler 将该处字段加载改为 `_downScale`(1.0)，保留原 0.5s Expo Out 回缩与描边淡出。同一补丁追加 postfix：`OnUnfocus` 时将按钮横幅 `Modulate` 恢复为白色并清除 `_isPressed`，修复按住返回键后把鼠标拖出区域再松开时按下变灰状态一直残留的问题（原 `OnPress` 压暗后 `MouseReleased` 不再发回按钮，`OnUnfocus` 只恢复缩放和描边）；移出区域即取消本次点击。
 - 修复暂停菜单左下角返回键显示：按游戏内实机还原位置与比例，按钮贴左边缘、左侧约 1/5 被视口裁掉，红色横幅与金色描边用同一 300×202 画布映射自动对齐，只在上/下/右侧露约 2px 金边；悬停 0.05 秒放大到 1.05 并淡入 `#F0B400` 描边（`plus-lighter` 加色混合，不支持时回退 `screen`），移出 0.5 秒回缩到 1.0 并淡出；按下 0.25 秒缩回 1.0，底图与箭头按游戏 `modulate Colors.Gray` 实测结果同步压暗到 75%（保留红色，不做灰度）、描边淡出。
 - 图标与原画卡框改为由 Mod 的 `/resources/manifest` + `/resources/asset` 按需从游戏 PCK 提取（内嵌 `resource-recipes.json`：1008 个 `icons/<name>`、71 个 `card-native/<name>`），`/data/assets` 新增 `resource_files` 映射，网页端图标/卡框/事件头像统一切到 API 加载；干净开源仓库 + 游戏 + Mod 即可显示全部图标与原画卡框，不再依赖本地静态游戏图片。
 - 修复 Mod 资源派生缓存中 `RecolorRgba` 原地修改缓存源图导致后续条目串色（尤其原画卡框横幅变灰）的问题，并升级 manifest 版本到 v9 使旧缓存失效。
