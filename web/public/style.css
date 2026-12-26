@@ -558,8 +558,9 @@ body.mobile-ui .blitzmap { height: 40px; }
    - 悬停 0.05s 放大到 1.05 并淡入金色描边；移出 0.5s Expo Out 缩回 1.0、描边淡出；
      按下 0.25s 缩小（返回键回 1.0、确认键到 0.95），底图与图标按游戏 modulate
      Colors.Gray 实测结果压暗到 75%（保留色相），描边淡出。
-   - 返回键缩放轴在左边缘外、偏上（对应 NBackButton pivot）；确认键在右边缘外、偏上
-     （对应 NConfirmButton pivot）。内联布局默认以自身中心缩放，特殊场景覆盖 origin。 */
+   - 确认键与返回键均为固定贴边位置，分别在视口右下/左下角对称裁切；
+     返回键按下缩回 1.0、确认键到 0.95，底图与图标按游戏 modulate
+     Colors.Gray 实测结果压暗到 75%（保留色相），描边淡出。 */
 .game-back,
 .game-confirm {
   --gbu: 1px;
@@ -577,8 +578,8 @@ body.mobile-ui .blitzmap { height: 40px; }
   transition: transform .5s cubic-bezier(.16, 1, .3, 1);
   -webkit-tap-highlight-color: transparent;
 }
-/* 所有返回键统一为暂停菜单的样式与位置：贴视口左下角，底图左侧约 1/5 被裁掉，
-   悬停/按下缩放轴在左边缘外偏上（对应原版 NBackButton pivot）。 */
+/* 所有返回/确认键统一为暂停菜单同款贴边位置：返回键贴视口左下角、确认键对称贴视口右下角，
+   底图外侧约 1/5 被裁掉；悬停/按下缩放轴分别在左右边缘外、偏上（对应 NBackButton / NConfirmButton pivot）。 */
 .game-back {
   position: fixed;
   left: -26.52px;
@@ -590,6 +591,12 @@ body.mobile-ui .blitzmap { height: 40px; }
   height: calc(64 * var(--gbu));
 }
 .game-confirm {
+  position: fixed;
+  right: -26.52px;
+  bottom: 122px;
+  z-index: 30;
+  pointer-events: auto;
+  transform-origin: calc(100% - 15.52px) 18px;
   width: calc(127.02 * var(--gbu));
   height: calc(64.4 * var(--gbu));
 }
@@ -739,7 +746,6 @@ button.game-confirm:focus-visible:not(:disabled) {
 @media (max-width: 520px) {
   .game-action-bar { gap: 6px; }
   .game-action-mid { gap: 6px; }
-  .game-action-bar .game-confirm { --gbu: .92px; }
 }
 
 /* 放弃确认弹窗：游戏 VerticalPopup（522×600 按 0.5 倍缩放），底图同 popup_vertical */
@@ -2566,7 +2572,6 @@ body.mobile-ui .top .gamebar { display: none; }
   gap: 12px;
 }
 @media (max-width: 520px) {
-  .bundle-confirm-actions .game-confirm { --gbu: .92px; }
   .bundle-confirm .bundle-confirm-actions { gap: 6px; }
 }
 
@@ -3609,9 +3614,8 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
     font-weight: 700;
   }
 
-  /* 返回 / 确认：与游戏 1920×1080 设计坐标对齐——
-     确认键锚右下(-160,-354)~(+40,-244)，按 --gbu = 1.5u 放大到接近游戏原始贴图尺寸，再按视口边缘裁切；
-     返回键已统一为全局暂停菜单同款位置（固定贴视口左下角、1px 缩放），不再随选角舞台放大。 */
+  /* 返回 / 确认：返回键与确认键已统一为全局固定贴边位置（暂停菜单同款，
+     分别在视口左下/右下角、1px 缩放），不再随选角舞台放大；操作栏仅保留占位。 */
   body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions {
     display: block;
     margin: 0;
@@ -3622,14 +3626,6 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
   body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-confirm {
     display: block;
     justify-self: auto;
-  }
-  body.charsel-screen[data-ui-mode="original"] .char-select-screen .char-actions-confirm .game-confirm {
-    --gbu: calc(1.5 * var(--u));
-    position: absolute;
-    pointer-events: auto;
-    right: calc(-32.3 * var(--u));
-    top: calc(100vh - 347 * var(--u));
-    transform-origin: calc(178.2 * var(--u)) calc(33 * var(--u));
   }
 }
 
