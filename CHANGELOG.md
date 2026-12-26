@@ -18,6 +18,7 @@
 
 ### 修复
 
+- 修复网页端鼠标按下倾斜态位置与旋转中心不对：原版光标画布是 64×64，图集裁出的 `default`/`tilted`/`inspect` 去掉了透明边（裁切偏移分别为 `10,3`、`3,5`、`1,2`），继续套用原版热点会让倾斜态相对默认态错位；现按裁切偏移换算 CSS 热点为默认 `4,2`、倾斜 `11,0`、查看 `11,10`，与游戏原版 64×64 画布的指针锚点完全一致。
 - 补上失效遗物效果（如已花过钱的「巨口储蓄罐」）：Mod `/state` 的 `run.relics[]` 新增 `status` 与 `is_used_up`；网页端顶栏遗物栏对 `status=disabled` 的图标应用原版 `relic.gdshader` 灰度化并乘 `#808080` 压暗（弹窗图标同步），`is_used_up` 时悬停提示与遗物弹窗按原版 `gameplay_ui.RELIC_USED_UP` 在描述前显示红字「这件遗物已经用完。」，弹窗元信息补上「已失效」。
 
 - 网页端 `[jitter]` 文字抖动还原原版 `RichTextJitter`：从固定 ±2px 圆形 CSS 关键帧改为逐字按原版参数采样 Perlin 8 层 fBm 噪声（gain 0.8，X/Y 种子分别为 `(index+1)*131`、`(index+1)*737`，时间 `elapsed*600` 对应默认 `frequency=0.01` 即 `t*6`），位移幅度按原版事件描述字号换算为 `3/26em`（随事件/卡牌/提示框实际字号缩放），由 `requestAnimationFrame` 写入 `transform: translate(...em)`；`prefers-reduced-motion` 下停用并清除位移，无抖动字符时自动停止循环，修复「废旧武器」等抖动幅度偏大、所有字沿同一关键帧摆动的问题。

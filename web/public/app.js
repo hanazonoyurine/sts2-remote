@@ -196,8 +196,10 @@ function iconUrl(path) {
 let gameCursorInputBound = false;
 let gameCursorPreloaded = null;
 
-/* 原版 NCursorManager：默认箭头 44×58 热点 (14,5)，鼠标按下换 tilted 55×59，
-   Help 形状（遗物栏、图鉴条目等可查看对象）使用 inspect 63×62 热点 (12,12)。 */
+/* 原版 NCursorManager 使用 64×64 画布：默认箭头热点 (14,5)，鼠标按下换 tilted，
+   Help 形状（遗物栏、图鉴条目等可查看对象）使用 inspect 热点 (12,12)。
+   图集裁出的贴图去掉了画布透明边（default 偏移 10,3；tilted 3,5；inspect 1,2），
+   因此 CSS 热点要减去裁切偏移：(14,5)->(4,2)、(14,5)->(11,0)、(12,12)->(11,10)。 */
 function applyGameCursor() {
   const root = document.documentElement;
   if (!root) return;
@@ -215,9 +217,9 @@ function applyGameCursor() {
     tilted: absolute(iconUrl('cursors/tilted')),
     inspect: absolute(iconUrl('cursors/inspect')),
   };
-  root.style.setProperty('--game-cursor-default', `url("${urls.default}") 14 5, auto`);
-  root.style.setProperty('--game-cursor-tilted', `url("${urls.tilted}") 14 5, auto`);
-  root.style.setProperty('--game-cursor-inspect', `url("${urls.inspect}") 12 12, help`);
+  root.style.setProperty('--game-cursor-default', `url("${urls.default}") 4 2, auto`);
+  root.style.setProperty('--game-cursor-tilted', `url("${urls.tilted}") 11 0, auto`);
+  root.style.setProperty('--game-cursor-inspect', `url("${urls.inspect}") 11 10, help`);
   root.classList.add('game-cursor');
   root.classList.remove('mouse-down');
   if (!gameCursorPreloaded) {
