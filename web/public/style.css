@@ -572,7 +572,6 @@ body.mobile-ui .blitzmap { height: 40px; }
   border: 0;
   border-radius: 0;
   background: transparent;
-  filter: drop-shadow(0 calc(2 * var(--gbu)) calc(3 * var(--gbu)) rgba(0, 0, 0, .5));
   cursor: pointer;
   transform-origin: 50% 50%;
   transition: transform .5s cubic-bezier(.16, 1, .3, 1);
@@ -600,6 +599,30 @@ body.mobile-ui .blitzmap { height: 40px; }
   width: calc(127.02 * var(--gbu));
   height: calc(64.4 * var(--gbu));
 }
+/* 原版场景 Shadow 节点：同一张按钮底图压成纯黑、25.098% 不透明度，相对 Image 右下偏移 12 逻辑像素
+   （按当前按钮贴图比例 0.668×--gbu → 8.02×--gbu），无模糊，始终在描边和底图后面，随按钮缩放。 */
+.game-btn-shadow {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .25098;
+  background: 0 0 / 100% 100% no-repeat;
+  filter: brightness(0);
+}
+.game-back .game-btn-shadow {
+  left: calc(8.02 * var(--gbu));
+  top: calc(-5.38 * var(--gbu));
+  width: calc(148.85 * var(--gbu));
+  height: calc(100.2 * var(--gbu));
+  background-image: var(--game-back-url);
+}
+.game-confirm .game-btn-shadow {
+  left: calc(-13.81 * var(--gbu));
+  top: calc(-4.88 * var(--gbu));
+  width: calc(148.85 * var(--gbu));
+  height: calc(100.2 * var(--gbu));
+  background-image: var(--game-confirm-url);
+}
 .game-back::before,
 .game-back::after,
 .game-confirm::before,
@@ -614,7 +637,7 @@ body.mobile-ui .blitzmap { height: 40px; }
   top: calc(-13.4 * var(--gbu));
   width: calc(148.85 * var(--gbu));
   height: calc(100.2 * var(--gbu));
-  z-index: 1;
+  z-index: 2;
   background: var(--game-back-url) 0 0 / 100% 100% no-repeat;
   transition: filter .25s ease;
 }
@@ -623,14 +646,14 @@ body.mobile-ui .blitzmap { height: 40px; }
   top: calc(-12.9 * var(--gbu));
   width: calc(148.85 * var(--gbu));
   height: calc(100.2 * var(--gbu));
-  z-index: 1;
+  z-index: 2;
   background: var(--game-confirm-url) 0 0 / 100% 100% no-repeat;
   transition: filter .25s ease;
 }
 /* 金色描边：与底图同画布，按原版 Outline 比 Image 略大一圈的比例外扩 */
 .game-back::before,
 .game-confirm::before {
-  z-index: 0;
+  z-index: 1;
   width: calc(151.85 * var(--gbu));
   height: calc(102.2 * var(--gbu));
   background-color: #f0b400;
@@ -657,7 +680,7 @@ body.mobile-ui .blitzmap { height: 40px; }
 .game-back-arrow,
 .game-confirm-tick {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   width: calc(54 * var(--gbu));
   height: calc(54 * var(--gbu));
   pointer-events: none;
@@ -750,11 +773,32 @@ button.game-confirm:focus-visible:not(:disabled) {
   filter: brightness(1);
   transition-duration: .25s;
 }
+/* 出现动画：对齐 NBackButton/NConfirmButton.OnEnable——0.35s Ease Out + Back 滑入。
+   返回键从左外侧 -180 逻辑px（约 -120.24×--gbu）滑入，确认键从右侧 +180 对称滑入；
+   用独立 translate 属性，不干扰悬停/按下的 transform: scale()。 */
+@keyframes game-btn-in-left {
+  from { translate: calc(-120.24 * var(--gbu)) 0px; }
+  to { translate: 0px 0px; }
+}
+@keyframes game-btn-in-right {
+  from { translate: calc(120.24 * var(--gbu)) 0px; }
+  to { translate: 0px 0px; }
+}
+.game-back.is-entering {
+  animation: game-btn-in-left .35s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.game-confirm.is-entering {
+  animation: game-btn-in-right .35s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-back.is-entering,
+  .game-confirm.is-entering { animation: none; }
+}
 .game-back:disabled,
 .game-confirm:disabled {
   opacity: .4;
   cursor: not-allowed;
-  filter: grayscale(.4) drop-shadow(0 calc(2 * var(--gbu)) calc(3 * var(--gbu)) rgba(0, 0, 0, .5));
+  filter: grayscale(.4);
 }
 /* 页脚/弹窗里的通用按钮操作栏：返回靠左、确认靠右、其余文字按钮居中 */
 .game-action-bar {

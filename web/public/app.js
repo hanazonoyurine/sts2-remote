@@ -4350,6 +4350,41 @@ function renderProfileModal() {
   el.hidden = false;
 }
 
+/* ---------------- 返回/确认键出现动画 ----------------
+   对齐原版 NBackButton / NConfirmButton.OnEnable：0.35s Ease Out + Back 从屏幕外侧滑入。
+   morphInnerHtml / patchCharSelect 会复用已有按钮节点，CSS 动画不会自动重播，所以按：
+   - 新出现或从隐藏变可见的按钮（新节点 / 弹层打开）播放一次；
+   - 整个界面切换时，对当前可见的复用按钮强制重播。 */
+const gameButtonSeen = new WeakMap();
+let lastGameButtonScreen = null;
+function gameButtonReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function playGameButtonEnter(el) {
+  if (!el || gameButtonReducedMotion()) return;
+  el.classList.remove('is-entering');
+  void el.offsetWidth; // 重排一次，确保移除/重新添加类名会从头播放动画
+  el.classList.add('is-entering');
+}
+function syncGameButtonEntrance(forceAll) {
+  const list = document.querySelectorAll('.game-back, .game-confirm');
+  list.forEach((el) => {
+    const visible = el.getClientRects().length > 0;
+    const wasVisible = !!gameButtonSeen.get(el);
+    if (!visible) {
+      if (wasVisible) gameButtonSeen.set(el, false);
+      return;
+    }
+    gameButtonSeen.set(el, true);
+    if (!wasVisible || forceAll) playGameButtonEnter(el);
+  });
+}
+document.addEventListener('animationend', (e) => {
+  if (e.animationName === 'game-btn-in-left' || e.animationName === 'game-btn-in-right') {
+    if (e.target && e.target.classList) e.target.classList.remove('is-entering');
+  }
+});
+
 function render() {
   if (!bootReady) return;
   preloadCharacterTransition();
@@ -4363,6 +4398,8 @@ function render() {
   renderPotionModal(); // 药水弹窗跟着状态刷新（药水用掉后自动关）
   renderRelicModal();  // 遗物详情弹窗跟着状态刷新（遗物不存在时自动关）
   renderUpgradeModal(); // 升级预览跟着状态刷新（选择完成后自动关）
+  // 弹层/暂停菜单里的按钮可能走早退分支，先同步一次它们的出现动画
+  syncGameButtonEntrance(false);
   if (!state) {
     // 首次请求结束前不画读取中面板；刷新时沿用缓存内容，避免闪出别的文本
     if (bootStatePending) return;
@@ -4405,12 +4442,16 @@ function render() {
   document.body.classList.toggle('charsel-screen', uiState.screen === 'CHARACTER_SELECT' && originalArtEnabled());
   const fn = RENDERERS[uiState.screen] || renderFallback;
   const html = fn(uiState);
+  const buttonScreenChanged = uiState.screen !== lastGameButtonScreen;
+  if (buttonScreenChanged) lastGameButtonScreen = uiState.screen;
   if (html === lastHtml) {
+    if (buttonScreenChanged) syncGameButtonEntrance(true);
     return;   // DOM 没变化就别重写，保住悬停/选中态和过渡动画
   }
   // 角色选择页切换角色/进阶时只局部更新动态内容，避免整页重建导致头像/按钮图片闪一下
   if (uiState.screen === 'CHARACTER_SELECT' && patchCharSelect(html)) {
     lastHtml = html;
+    if (buttonScreenChanged) syncGameButtonEntrance(true);
     try { sessionStorage.setItem(APP_CACHE_KEY, html); } catch (e) { /* 忽略 */ }
     return;
   }
@@ -4425,6 +4466,7 @@ function render() {
   app.classList.add('hover-reset');
   lastCombatIcons = showIcons;
   afterRender();
+  syncGameButtonEntrance(buttonScreenChanged);
 }
 
 function patchCharSelect(html) {
@@ -4632,7 +4674,7 @@ function gameBackButtonHtml(opts) {
   }
   if (o.attrs) attrs += ` ${o.attrs}`;
   const label = o.label || '返回';
-  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-back-arrow" aria-hidden="true"></span></button>`;
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-btn-shadow" aria-hidden="true"></span><span class="game-back-arrow" aria-hidden="true"></span></button>`;
 }
 function gameConfirmButtonHtml(opts) {
   const o = opts || {};
@@ -4644,7 +4686,7 @@ function gameConfirmButtonHtml(opts) {
   }
   if (o.attrs) attrs += ` ${o.attrs}`;
   const label = o.label || '确认';
-  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-confirm-tick" aria-hidden="true"></span></button>`;
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}"><span class="game-btn-shadow" aria-hidden="true"></span><span class="game-confirm-tick" aria-hidden="true"></span></button>`;
 }
 
 /* ---------------- 卡牌描述着色还原 ----------------
@@ -9534,6 +9576,7 @@ function revealBoot() {
   const splash = document.getElementById('bootSplash');
   if (!splash || splash.classList.contains('hide')) return;
   splash.classList.add('hide');
+  syncGameButtonEntrance(true); // 启动遮罩淡出时让当前屏的返回/确认键补播一次滑入
   setTimeout(() => splash.remove(), 900);
 }
 
