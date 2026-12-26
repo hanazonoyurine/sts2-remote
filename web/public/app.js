@@ -4936,14 +4936,21 @@ function cardCompactIconify(styled) {
       last = m.index + tok.length;
       continue;
     }
-    // 「失去/回复N点生命」「获得/失去N点XX」→ 图标 + 数字（动词和“点XX”一起省掉）
+    // 「失去N点生命」→ 直接显示 -N；「回复N点生命」→ 治疗图标 + 数字；
+    // 「获得/失去N点XX」→ 能力图标 + 数字（动词和“点XX”一起省掉）
     const verb = tok.slice(0, 2);
     const rest = tok.slice(2);
     const dianAt = rest.indexOf('点');
     const num = rest.slice(0, dianAt);
     const word = rest.slice(dianAt + 1);
+    if (word === '生命' && verb === '失去') {
+      flush(last, m.index);
+      emit('HP_LOSS', `-${num}`, tagAt[m.index + 2]);
+      last = m.index + tok.length;
+      continue;
+    }
     let kind = '';
-    if (word === '生命') kind = verb === '回复' ? 'HEAL' : 'HEART';
+    if (word === '生命') kind = 'HEAL';
     else if (word === '敏捷' && verb === '失去') kind = 'dexterity_down_power';
     else kind = CARD_BUFF_KIND[word] || '';
     if (!kind) continue;
@@ -4957,12 +4964,11 @@ function cardCompactIconify(styled) {
 }
 
 /* 精简卡牌描述占位 kind → 图标 URL：
-   D/B = 攻击/格挡意图图标；CARD/HEART/HEAL = 抽牌/生命/回复；orb_* = 充能球；其余为能力图标（power/<kind>.png）。 */
+   D/B = 攻击/格挡意图图标；CARD/HEAL = 抽牌/回复；HP_LOSS 无图标（直接 -N）；orb_* = 充能球；其余为能力图标（power/<kind>.png）。 */
 function cardCompactIconSrc(kind, n) {
   if (kind === 'D') return iconUrl('icons/intent_attack_' + (n < 5 ? 1 : n < 10 ? 2 : n < 20 ? 3 : n < 40 ? 4 : 5) + '.png');
   if (kind === 'B') return iconUrl('icons/intent_defend.png');
   if (kind === 'CARD') return iconUrl('icons/icon_deck.png');
-  if (kind === 'HEART') return iconUrl('icons/icon_hp.png');
   if (kind === 'HEAL') return iconUrl('icons/intent_heal.png');
   if (kind.indexOf('orb_') === 0) return iconUrl('icons/orbs/' + kind.slice(4) + '_orb.png');
   return iconUrl('icons/power/' + kind + '.png');
@@ -4975,9 +4981,15 @@ function cardDescHtml(styled) {
   // 图标 + 数值 + 紧跟的标点作为整体不拆行（避免句号被甩到下一行行首）
   return html.replace(/\uE100([A-Za-z_]+)([\s\S]*?)\uE101([，。！？；：、,.!?;:）】》]?)/g, (m, kind, numHtml, punct) => {
     const n = parseInt(String(numHtml).replace(/<[^>]+>/g, ''), 10) || 0;
-    const src = cardCompactIconSrc(kind, n);
-    const cls = kind === 'D' ? 'ci-dmg' : kind === 'B' ? 'ci-blk' : 'ci-buff';
-    const ico = `<span class="card-inline-ico ${cls}"><img class="ci-ico" src="${src}" alt="" draggable="false" /><span class="ci-v">${numHtml}</span></span>`;
+    let ico;
+    if (kind === 'HP_LOSS') {
+      // 失去生命不带心形图标，直接显示 -N，保留数值原有的红/绿变色。
+      ico = `<span class="card-inline-ico ci-hploss"><span class="ci-v">${numHtml}</span></span>`;
+    } else {
+      const src = cardCompactIconSrc(kind, n);
+      const cls = kind === 'D' ? 'ci-dmg' : kind === 'B' ? 'ci-blk' : 'ci-buff';
+      ico = `<span class="card-inline-ico ${cls}"><img class="ci-ico" src="${src}" alt="" draggable="false" /><span class="ci-v">${numHtml}</span></span>`;
+    }
     return punct ? `<span class="ci-keep">${ico}${punct}</span>` : ico;
   });
 }
