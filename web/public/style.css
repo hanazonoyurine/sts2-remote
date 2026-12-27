@@ -2712,8 +2712,9 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 移动端主内容区统一贴底：短内容靠向底栏，长内容自动归零仍可从头滚动 */
 body.mobile-ui main > :first-child { margin-top: auto; }
-/* 选角界面移动端：整块面板抬到左下返回键/右下确认键上方，避免固定按钮遮住进阶箭头或角色头像 */
-body.mobile-ui main > .char-select-screen { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 68px); }
+/* 选角界面/单人模式选择面板：移动端整块面板抬到左下返回键与右下确认键上方，避免固定按钮遮挡内容 */
+body.mobile-ui main > .char-select-screen,
+body.mobile-ui main > .sp-menu { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 68px); }
 /* 带右下角 NProceedButton 的界面：贴底面板给前进键留出高度，避免盖住最后一项 */
 body.mobile-ui main:has(> .game-proceed) > :first-child {
   margin-bottom: 148px;
