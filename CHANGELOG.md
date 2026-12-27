@@ -55,6 +55,7 @@
 ### 变更
 
 - 调整选择角色界面版式：非原画（文字/图标）模式下将进阶条移到角色头像行上方，与原画模式的上下顺序一致；移动端把整块选角面板抬到左下返回键与右下确认键上方，避免固定按钮遮挡进阶箭头或角色头像。
+- 移动端返回键与确认键改为贴近视口底部（保留 `env(safe-area-inset-bottom)` 安全区与 6px 边距）；对局内底栏显示时自动抬到底栏上方 6px，不遮挡药水与工具栏；选角面板底部预留同步收紧，不再空出一截。
 - 优化网页端读档与快速 SL 的黑幕时长：点击后立即发送 `continue_run` / `quick_sl`（带 `wait_settled:false`）并与 0.8 秒角色专用渐黑并行，不再等渐黑播完才触发读档；Mod `/state` 新增 `fade_in_seq`（每次 `NTransition.FadeIn` 开始时递增）作为画面就绪信号，网页端检测到序号变化且战斗场景发出第一张手牌后即开始淡出，不再等待游戏自己的后续淡入和 `WaitForCombatSettledAsync` 稳定判定；淡出期间继续同步发牌进度补齐手牌，并将揭幕前图片等待上限从 1.2 秒降到 500ms。桌面/移动端「继续游戏」与快速 SL 实测总时长由约 6–7 秒降至约 3.5–4.4 秒，手牌仍能在揭幕时完整显示。
 - 网页端启动游戏改走 `web/scripts/launch-game.ps1`：优先用 WMI `Win32_Process.Create` 由系统服务代启 `steam.exe -applaunch 2868840`（Steam 未运行时加 `-silent`），避免启动时弹出 Steam 主窗口或「启动中...」提示，同时让 Steam 与游戏不继承豆包等宿主的 Kill-on-close Windows Job Object；若检测到现有 Steam 位于 Job 中且游戏没在运行，会先优雅退出空闲 Steam 再重新拉起，游戏已在运行时直接返回 `already_running`。找不到脚本时回退旧的 `execFile` 直启，找不到 Steam 或自定义了非 `rungameid` 的 `STS2_GAME_URL` 时仍回退原 URL 协议，并支持 `STS2_STEAM_EXE` 指定路径。
 

@@ -634,6 +634,16 @@ body.mobile-ui .blitzmap { height: 40px; }
   width: calc(127.02 * var(--gbu));
   height: calc(64.4 * var(--gbu));
 }
+/* 移动端：返回/确认键贴视口底部（保留安全区与少量阴影边距）；
+   对局内底栏显示时自动抬到底栏上方 6px，避免遮挡底栏药水/工具栏。 */
+body.mobile-ui .game-back,
+body.mobile-ui .game-confirm {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+}
+body.mobile-ui:has(.bottombar:not([hidden])) .game-back,
+body.mobile-ui:has(.bottombar:not([hidden])) .game-confirm {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
+}
 /* 原版场景 Shadow 节点：同一张按钮底图压成纯黑、25.098% 不透明度，相对 Image 右下偏移 12 逻辑像素
    （按当前按钮贴图比例 0.668×--gbu → 8.02×--gbu），无模糊，始终在描边和底图后面，随按钮缩放。 */
 .game-btn-shadow {
@@ -2703,7 +2713,7 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
 /* 移动端主内容区统一贴底：短内容靠向底栏，长内容自动归零仍可从头滚动 */
 body.mobile-ui main > :first-child { margin-top: auto; }
 /* 选角界面移动端：整块面板抬到左下返回键/右下确认键上方，避免固定按钮遮住进阶箭头或角色头像 */
-body.mobile-ui main > .char-select-screen { margin-bottom: 184px; }
+body.mobile-ui main > .char-select-screen { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 68px); }
 /* 带右下角 NProceedButton 的界面：贴底面板给前进键留出高度，避免盖住最后一项 */
 body.mobile-ui main:has(> .game-proceed) > :first-child {
   margin-bottom: 148px;
