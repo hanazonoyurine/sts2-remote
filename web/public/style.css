@@ -580,6 +580,13 @@ body.pause-chrome-hidden .bottombar { transform: translateY(calc(100% + 20px)); 
   transition: transform .12s ease, filter .12s ease;
   pointer-events: none;
 }
+/* 暂停菜单主选项固定 186×40，比例与 910×196 的 reward_item_button 原图一致；
+   直接整图缩放，避免 border-image 在悬停 scale(1.04) 时切片边界出现接缝（分割线） */
+.pause-buttons .pause-btn::before {
+  border: 0;
+  border-image: none;
+  background: var(--settings-button-url) center / 100% 100% no-repeat;
+}
 .pause-btn:hover:not(:disabled) { color: var(--game-gold); }
 .pause-btn:hover:not(:disabled)::before {
   filter: brightness(1.02) saturate(1.1);
@@ -594,8 +601,23 @@ body.pause-chrome-hidden .bottombar { transform: translateY(calc(100% + 20px)); 
 .pause-btn.danger::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); }
 .pause-btn.danger:hover:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1.1) brightness(1.03); transform: scale(1.04); }
 .pause-btn.danger:active:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); transform: scale(.85); }
+/* 百科分类页签、确认弹窗按钮仍是九宫格九切片拉伸，缩放时切片边界会露出接缝；
+   这两类只保留提亮/文字变色，不做 transform 缩放，避免出现分割线 */
+.pause-btn.comp-tab:hover:not(:disabled)::before,
+.pause-btn.comp-tab:active:not(:disabled)::before,
+.pause-confirm-actions .pause-btn:hover:not(:disabled)::before,
+.pause-confirm-actions .pause-btn:active:not(:disabled)::before {
+  transform: none;
+}
 .pause-btn:disabled { opacity: .42; filter: grayscale(.65); cursor: default; }
 .pause-btn:disabled::before { filter: grayscale(.65) brightness(.75); }
+/* 覆盖全局 button:hover 的灰色底/边框：暂停菜单选项悬停只换文字色并放大底图 */
+button.pause-btn:hover:not(:disabled),
+button.pause-btn:active:not(:disabled),
+button.pause-btn:focus-visible:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
 
 /* ---------- 通用游戏按钮：NBackButton / NConfirmButton / NProceedButton ----------
    游戏内三枚按钮共用同一套贴图按钮交互：
