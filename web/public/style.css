@@ -590,6 +590,7 @@ body.pause-chrome-hidden .bottombar { transform: translateY(calc(100% + 20px)); 
   filter: brightness(.88) saturate(.95);
   transform: scale(.85);
 }
+.pause-btn.danger { color: var(--game-cream); }
 .pause-btn.danger::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); }
 .pause-btn.danger:hover:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1.1) brightness(1.03); transform: scale(1.04); }
 .pause-btn.danger:active:not(:disabled)::before { filter: hue-rotate(185deg) saturate(1) brightness(.95); transform: scale(.85); }

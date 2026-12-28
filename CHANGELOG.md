@@ -25,6 +25,7 @@
 
 ### 修复
 
+- 修复暂停菜单「放弃」按钮字体颜色与原版不一致：网页全局 `button.danger` 的红色文字覆盖了 `.pause-btn` 的米色文字，现为 `.pause-btn.danger` 显式恢复原版 `StsColors.cream`（悬停仍按原版变金色），红底仍由按钮贴图滤色保留。
 - 还原暂停菜单打开/关闭时顶部 UI 的收出动画：原版 `NCapstoneSubmenuStack.AfterCapstoneOpened/Closed` 会调用 `TopBar.AnimHide/AnimShow` 与 `RelicInventory.AnimHide/AnimShow`，以 0.25 秒 `easeOutCubic` 滑出/滑回顶栏与遗物栏；网页端此前在暂停时直接 `hidden` 瞬间消失、恢复时瞬间出现，现改为保持布局并用 `transform` 过渡（桌面顶栏与遗物栏上滑，移动端顶栏上滑、底栏下滑），关闭暂停菜单后滑回，并遵循 `prefers-reduced-motion`。
 - 适配战斗内的手牌选牌流程（如「熵」回合开始「变化手牌中的 1 张牌」）：该流程在游戏内是 `NPlayerHand` 进入 `SimpleSelect` / `UpgradeSelect` 模式，`screen` 仍为 `COMBAT`；Mod `/state` 新增 `combat.hand_selection`（`kind="hand_card_select"`、`mode`、`prompt`、`min_select`、`max_select`、`selected_count`、`selected_indices`、`selectable_indices`、`can_confirm` 等），每张手牌补充 `selected` / `selectable`，`action_readiness.reason` 标记为 `hand_selection`，动作列表改为暴露 `select_hand_card`（`option_index` 为手牌索引，可切换选中/取消选中）与 `confirm_selection`；网页端战斗界面手牌上方显示原版横幅提示，选牌时按单张手牌展示并高亮选中牌，底部显示确认键（满足数量后才启用），不再误显示「动画未结束」。已用实际「熵」触发流程验证选中/取消/确认与随机变化结果。
 - 网页端返回/确认键还原游戏 `NBackButton` 的「按住拖出再移回」逻辑：按下后拖出按钮恢复未按下外观但保留按住标记，按住移回时屏蔽悬停放大/金边并重新进入按下视觉（返回键回 1.0、确认键到 0.95，压暗 75%、隐藏描边），在按钮内松开正常触发一次点击；在按钮外松开则清理状态，再移回按普通悬停处理；同时处理 `pointercancel`、窗口失焦、页面隐藏和鼠标按键状态兜底清理，加入 `.is-armed` / `.is-pressed` 状态样式。
