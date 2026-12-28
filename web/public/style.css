@@ -169,6 +169,10 @@ body {
   z-index: 0;
 }
 .top[hidden] { display: none; }
+/* 暂停菜单打开/关闭时顶部与底部 UI 的收出动画（原版 0.25s easeOutCubic） */
+.top, .relicbar, .bottombar {
+  transition: transform .25s cubic-bezier(.215, .61, .355, 1);
+}
 .top-inner {
   position: relative;
   z-index: 1;
@@ -435,6 +439,7 @@ body.mobile-ui .blitzmap { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overlay-backstop, .overlay-backstop.show { transition: none; }
+  .top, .relicbar, .bottombar { transition: none; }
 }
 
 /* 设置菜单：屏幕居中的弹窗，点遮罩或 Esc 关闭。挂在独立的 #settingsMenu（不属于顶栏），主菜单也能打开。
@@ -523,6 +528,12 @@ body.mobile-ui .blitzmap { height: 40px; }
    还原游戏 NPauseMenu：居中金色「已暂停」标题、竖排 reward_item_button 按钮
    （372×80 按网页 0.5 倍缩放为 186×40）、左下角红色返回横幅。
    共享遮罩与层级由通用弹层栈管理，在暂停菜单里点「设置」时 #settingsMenu 叠在上层。 */
+/* 原版打开暂停菜单时 NCapstoneSubmenuStack.AfterCapstoneOpened 会把 TopBar 与 RelicInventory
+   在 0.25s 内向上滑出（TopBar 移 -100 逻辑像素，遗物栏移出自身高度+90），关闭时 AnimShow 滑回；
+   移动端底栏是网页端把药水栏和工具栏合在底部，对应向下滑出并滑回。 */
+body.pause-chrome-hidden .top { transform: translateY(calc(-100% - 20px)); }
+body.pause-chrome-hidden .relicbar { transform: translateY(calc(-100% - 90px)); }
+body.pause-chrome-hidden .bottombar { transform: translateY(calc(100% + 20px)); }
 .pause-menu {
   padding: 16px;
 }

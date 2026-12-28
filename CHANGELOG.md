@@ -13,7 +13,7 @@
 - 网页端快速读档/继续当前局改为还原游戏角色专用纹理过场：按 `state.run.character_id`（主菜单取 `/state` 新增的 `saved_run.character_id`）映射 `ironclad` / `silent` / `necrobinder` 过渡贴图，用 WebGL 还原 `texture_transition` 的 0.8 秒线性渐黑，竖屏与宽屏按等比铺满居中裁切避免过渡图变形；渐黑结束后切回纯黑 CSS 遮罩，淡出仍按 `FadeIn` 的 0.8 秒 Cubic Ease In；角色/贴图/WebGL 不可用时自动回退原纯黑淡入淡出。渲染时预加载当前角色过渡图，Mod `quick_sl` 也改为传 `CharacterSelectTransitionPath` 的角色专用过渡（与主菜单 Continue 一致）。
 - Mod `/state` 新增 `saved_run` 字段（主菜单下为 `{ "character_id": ... }`，从主菜单缓存的存档读取结果得到），供网页端在继续当前局时选用角色过渡图；无存档或旧 Mod 未提供时为 `null`。
 - Mod 新增暂停菜单动作 `open_pause_menu`、`close_pause_menu`，`/state` 新增 `pause_menu` 字段（`open`、`title`、`page`、`page_type`、`is_root`、各按钮 `can_*` 可用性与 `buttons` 列表）；暂停菜单打开时 `screen=PAUSE_MENU`，确认弹窗叠加时 `screen=MODAL` 且 `pause_menu.open=true`，并支持在暂停菜单内执行 `abandon_run`、`save_and_quit`、`quick_sl`。
-- 网页端还原游戏暂停菜单：对局内顶栏齿轮改为调用 `open_pause_menu`，显示 85% 黑遮罩、金色「已暂停」标题、`reward_item_button` 按钮（继续/设置/百科大全/放弃/保存并退出/快速 SL，放弃按钮偏红）与左下角返回箭头；暂停期间底层保留暂停前的游戏界面，顶栏/底栏隐藏。
+- 网页端还原游戏暂停菜单：对局内顶栏齿轮改为调用 `open_pause_menu`，显示 85% 黑遮罩、金色「已暂停」标题、`reward_item_button` 按钮（继续/设置/百科大全/放弃/保存并退出/快速 SL，放弃按钮偏红）与左下角返回箭头；暂停期间底层保留暂停前的游戏界面，顶栏/遗物栏/底栏按原版 `TopBar.AnimHide`、`RelicInventory.AnimHide` 的 0.25 秒收出动画滑出（移动端底栏对应向下滑出），关闭暂停菜单时滑回。
 - 暂停菜单「设置」叠开现有游戏风格设置弹窗；「放弃」显示游戏 `popup_vertical` 风格的确认弹窗（读取 `modal` 的标题、正文与按钮文本）；「百科大全」基于 `/data/cards`、`/data/relics`、`/data/potions` 提供网页版分类图鉴与实时搜索。
 - 修复确认弹窗按钮标签显示为节点名（`YesButton`/`NoButton`）的问题：`BuildModalPayload` 增加 `title`、`body`，按钮标签回退读取子 `Label` 文本。
 - 网页端把游戏返回键（`NBackButton`）与确认键（`NConfirmButton`）抽成通用组件，使用游戏原版底图、描边与图标贴图：悬停放大 1.05 并淡入 `#F0B400` 金边，移出 0.5 秒回缩，按下压暗到 75%（返回键缩回 1.0、确认键缩至 0.95）；暂停菜单与百科大全、单人模式菜单、角色选择、卡牌/卡包选择、升级预览弹窗、商店货架、时间线等界面的返回/确认操作统一改用这两个组件。
@@ -25,6 +25,7 @@
 
 ### 修复
 
+- 还原暂停菜单打开/关闭时顶部 UI 的收出动画：原版 `NCapstoneSubmenuStack.AfterCapstoneOpened/Closed` 会调用 `TopBar.AnimHide/AnimShow` 与 `RelicInventory.AnimHide/AnimShow`，以 0.25 秒 `easeOutCubic` 滑出/滑回顶栏与遗物栏；网页端此前在暂停时直接 `hidden` 瞬间消失、恢复时瞬间出现，现改为保持布局并用 `transform` 过渡（桌面顶栏与遗物栏上滑，移动端顶栏上滑、底栏下滑），关闭暂停菜单后滑回，并遵循 `prefers-reduced-motion`。
 - 适配战斗内的手牌选牌流程（如「熵」回合开始「变化手牌中的 1 张牌」）：该流程在游戏内是 `NPlayerHand` 进入 `SimpleSelect` / `UpgradeSelect` 模式，`screen` 仍为 `COMBAT`；Mod `/state` 新增 `combat.hand_selection`（`kind="hand_card_select"`、`mode`、`prompt`、`min_select`、`max_select`、`selected_count`、`selected_indices`、`selectable_indices`、`can_confirm` 等），每张手牌补充 `selected` / `selectable`，`action_readiness.reason` 标记为 `hand_selection`，动作列表改为暴露 `select_hand_card`（`option_index` 为手牌索引，可切换选中/取消选中）与 `confirm_selection`；网页端战斗界面手牌上方显示原版横幅提示，选牌时按单张手牌展示并高亮选中牌，底部显示确认键（满足数量后才启用），不再误显示「动画未结束」。已用实际「熵」触发流程验证选中/取消/确认与随机变化结果。
 - 网页端返回/确认键还原游戏 `NBackButton` 的「按住拖出再移回」逻辑：按下后拖出按钮恢复未按下外观但保留按住标记，按住移回时屏蔽悬停放大/金边并重新进入按下视觉（返回键回 1.0、确认键到 0.95，压暗 75%、隐藏描边），在按钮内松开正常触发一次点击；在按钮外松开则清理状态，再移回按普通悬停处理；同时处理 `pointercancel`、窗口失焦、页面隐藏和鼠标按键状态兜底清理，加入 `.is-armed` / `.is-pressed` 状态样式。
 - 所有确认按钮（原画选角出发、卡包确认、选牌确认、升级预览确定）也改为贴视口右下角，与返回按钮左右对称：固定 `right: -26.52px; bottom: 122px`、默认 `1px` 缩放、右侧约 1/5 裁切，缩放轴 `calc(100% - 15.52px) 18px` 对称；移除了原画选角对确认键的 1.5u 放大/单独坐标与移动端 0.92px 缩放。

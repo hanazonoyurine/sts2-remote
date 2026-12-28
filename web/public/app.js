@@ -41,10 +41,10 @@ function pauseMenuActive() {
 }
 /* 顶栏/底栏只在「对局内」显示：以 Mod 的 session.phase 为准（menu / character_select / multiplayer_lobby / run）。
    不直接用 state.run：主菜单上 run 可能带上一局摘要，选角界面上也没有 run。
-   暂停菜单打开时也隐藏顶栏/底栏（游戏里暂停遮罩会盖住它们）。 */
+   暂停菜单打开时 session.phase 仍是 run：顶栏/底栏保留在 DOM 中，由 body.pause-chrome-hidden
+   按原版 NCapstoneSubmenuStack.AfterCapstoneOpened/Closed 的 0.25s 滑出/滑回动画收起，而不是直接隐藏。 */
 function inRunUi() {
   if (!state) return false;
-  if (pauseMenuActive()) return false;
   const phase = state.session && state.session.phase;
   if (phase) return phase === 'run';
   return !!state.run;
@@ -3621,7 +3621,10 @@ function renderGameBar() {
 
   const mobile = mobileUiMode();
   const inRun = inRunUi();
+  const pauseChromeHidden = inRun && pauseMenuActive();
   document.body.classList.toggle('mobile-ui', mobile);
+  // 暂停时顶部/底部 UI 滑出（原版 TopBar.AnimHide / RelicInventory.AnimHide），恢复时滑回
+  document.body.classList.toggle('pause-chrome-hidden', pauseChromeHidden);
   // 顶栏只在「对局内」显示：主菜单 / 单人模式子菜单 / 选角 / 时间线等界面不显示
   if (topbarEl) topbarEl.hidden = !inRun;
   if (mobile) {
