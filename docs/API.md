@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | GET | `/health` | 服务状态、Mod/游戏/API 版本、监听地址与 `capabilities`。`status=ready` 表示 API 可用。 |
 | GET | `/state` | 完整状态包，顶层含 `screen`、`fade_in_seq`、`session`、`in_combat`、`turn`、`actions`、`combat`、`run`、`map`、`shop`、`selection`、`relic_selection`、`character_select`、`timeline`、`singleplayer_menu`、`saved_run`、`unlock`、`chest`、`event`、`crystal_sphere`、`rest`、`reward`、`bundles`、`capstone`、`pause_menu`、`modal`、`game_over`、`window` 等；多人字段当前为 `null`。`saved_run` 仅在主菜单存在可继续存档时为 `{ "character_id": "..." }`（来自主菜单缓存的读档结果，主菜单下 `run` 为 `null`），其余情况为 `null`。`fade_in_seq` 是单调递增的整数，每次游戏开始 `NTransition.FadeIn`（包括 `continue_run` / `quick_sl` 在 `LoadRun` 完成后开始淡入）时递增，供网页端在画面就绪时立即揭幕、不等待动作接口的稳定判定。 |
-| GET | `/state?view=compact` | 紧凑状态视图，省略重型牌堆/预览字段，适合轮询。战斗中的 `combat.hand[]` 每张牌带 `vs`：可确定伤害时可打出的目标牌返回逐敌人数组 `{enemy, per_hit, hits, damage, after_block, kills}`（`after_block` 为扣除该敌人格挡后的掉血，`kills` 表示单靠这张牌能否击杀），无伤害/不满足确定条件时为 `null`。 |
+| GET | `/state?view=compact` | 紧凑状态视图，省略重型牌堆/预览字段，适合轮询。战斗中的 `combat.hand[]` 每张牌带 `vs`：可确定伤害时可打出的目标牌返回逐敌人数组 `{enemy, per_hit, hits, damage, after_block, kills}`（`after_block` 为扣除该敌人格挡后的掉血，`kills` 表示单靠这张牌能否击杀），无伤害/不满足确定条件时为 `null`。战斗内触发手牌选牌（如「熵」的回合开始变化手牌）时，`combat.hand_selection` 非空，含 `kind="hand_card_select"`、`mode`、`prompt`、`min_select`、`max_select`、`selected_count`、`selected_indices`、`selectable_indices`、`can_confirm` 等；同时 `combat.hand[]` 每张牌带 `selected` / `selectable`，动作列表只暴露 `select_hand_card` 与可用时的 `confirm_selection`，`action_readiness.reason="hand_selection"`。 |
 | GET | `/snapshot` | 同一调用返回 `{ state, actions }`；`state` 为紧凑视图，`actions` 为当前动作描述符数组（不另发 `/actions` 也可立即收到状态与可用动作）。 |
 | GET | `/actions` | 当前屏幕的动作清单：`{ screen, actions, descriptors, available }`；`actions` 与 `descriptors` 相同，`available` 为动作名数组。 |
 | GET | `/game/status` | 供本地网关查询：在 `/health` 基础上附加 `running=true`、`api_ready=true`、`status="running"`。 |
@@ -84,11 +84,11 @@ Content-Type: application/json
 - 时间线/解锁/奖励包：`open_timeline`、`choose_timeline_epoch`、`confirm_timeline_overlay`、`confirm_unlock`、`choose_bundle`、`confirm_bundle`、`choose_capstone_option`
 - 水晶球：`crystal_set_tool`、`crystal_clear_cell`
 - 地图：`choose_map_node`
-- 战斗：`play_card`、`use_potion`、`discard_potion`、`undo_end_turn`、`end_turn`
+- 战斗：`play_card`、`use_potion`、`discard_potion`、`undo_end_turn`、`end_turn`；战斗内手牌选牌时改为 `select_hand_card`（`option_index` 为 `combat.hand[].index`，可切换选中/取消选中）与 `confirm_selection`（确认选牌）
 - 商店：`open_shop_inventory`、`close_shop_inventory`、`buy_card`、`buy_relic`、`buy_potion`、`buy_blitz_entry`、`remove_card_at_shop`
 - 事件/休息/宝箱/前进：`choose_event_option`、`choose_rest_option`、`open_chest`、`choose_treasure_relic`、`proceed`
 - 奖励：`claim_reward`、`resolve_rewards`、`skip_rewards`、`collect_rewards_and_proceed`、`choose_reward_card`、`choose_reward_alternative`、`skip_reward_cards`
-- 选牌/遗物/查看：`select_deck_card`、`confirm_selection`、`skip_selection`、`cancel_selection`、`choose_relic_option`、`close_cards_view`、`cancel_preview`
+- 选牌/遗物/查看：`select_deck_card`、`select_hand_card`、`confirm_selection`、`skip_selection`、`cancel_selection`、`choose_relic_option`、`close_cards_view`、`cancel_preview`
 - 结局：`continue_game_over`、`dismiss_game_over_wait`、`return_to_main_menu`
 
 说明：

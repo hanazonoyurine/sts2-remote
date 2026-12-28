@@ -2540,6 +2540,11 @@ function reconcilePendingPlays() {
     clearPendingPlays();
     return;
   }
+  // 战斗内选牌（熵/弃牌/升级等）会拦住出牌队列，选牌期间不再把牌当成待出牌。
+  if (state.combat.hand_selection) {
+    clearPendingPlays();
+    return;
+  }
   const hand = state.combat.hand || [];
   const ar = state.combat.action_readiness || {};
   const settled = !!ar.can_use_combat_actions;
@@ -4721,6 +4726,8 @@ function render() {
   const pauseActive = pauseMenuActive();
   if (!pauseActive && state.screen !== 'PAUSE_MENU') pauseUnderlayState = state;
   // 选中的牌在卡牌区刷新/手牌重排/牌面数据变化后立即失效，避免高亮落到新牌上
+  const handSelectingNow = !!(state.screen === 'COMBAT' && state.combat && state.combat.hand_selection);
+  if (handSelectingNow) pendingCard = null;
   if (pendingCard) {
     const hand = (state.combat && state.combat.hand) || [];
     const cur = (pendingCard.combat_card_id != null
@@ -8024,11 +8031,13 @@ function renderCombat() {
     ? playReady
     : has('play_card') && !!ready;
   const hand = c.hand || [];
-  const visibleHand = hand.filter((card) => !isCardPendingPlay(card));
+  const handSelection = c.hand_selection && typeof c.hand_selection === 'object' ? c.hand_selection : null;
+  const selectingHand = !!handSelection;
+  const visibleHand = selectingHand ? hand : hand.filter((card) => !isCardPendingPlay(card));
   const enemies = c.enemies || [];
 
   const enemiesHtml = enemies.map((e) => {
-    const targetable = pendingCard && (pendingCard.valid_target_indices || []).indexOf(e.index) >= 0;
+    const targetable = !selectingHand && pendingCard && (pendingCard.valid_target_indices || []).indexOf(e.index) >= 0;
     const preview = targetable ? enemyPreviewHtml(e.index) : '';
     const cls = ['enemy', e.is_alive ? '' : 'dead', targetable ? 'targetable' : ''].join(' ');
     const pct = Math.max(0, Math.round((e.current_hp / Math.max(1, e.max_hp)) * 100));
@@ -8072,22 +8081,35 @@ function renderCombat() {
       </div>`;
   }).join('');
 
-  const handHtml = groupHandCards(visibleHand).map(({ card, indexes, count }) => {
-    const disabled = !canPlay || !card.playable;
-    const selected = pendingCard && indexes.indexOf(pendingCard.index) >= 0;
+  // 战斗内选牌时按单张展示手牌（不合并同名牌），每张牌单独显示选中态并触发 select_hand_card。
+  const handEntries = selectingHand
+    ? visibleHand.map((card) => ({ card, indexes: [card.index], count: 1 }))
+    : groupHandCards(visibleHand);
+  const handHtml = handEntries.map(({ card, indexes, count }) => {
+    const selected = selectingHand ? !!card.selected : !!(pendingCard && indexes.indexOf(pendingCard.index) >= 0);
     // 合并后只显示一张；如果当前选中的是组里的第 2、3 张，就让它作为这一组的代表，
     // 这样 applyPendingCard() 的高亮和后续出牌用的索引不会对不上。
-    const shown = selected ? pendingCard : card;
-    const payload = disabled || shown.requires_target ? null : {
-      action: 'play_card',
-      card_index: shown.index,
-      ...(shown.combat_card_id != null ? { card_cid: shown.combat_card_id } : {}),
-    };
-    const inner = cardHtml(shown, { disabled, selected, payload, pickable: shown.requires_target });
+    const shown = !selectingHand && selected && pendingCard ? pendingCard : card;
+    let disabled;
+    let payload = null;
+    if (selectingHand) {
+      disabled = !(card.selectable || card.selected);
+      if (!disabled) payload = { action: 'select_hand_card', option_index: shown.index };
+    } else {
+      disabled = !canPlay || !card.playable;
+      if (!disabled && !shown.requires_target) {
+        payload = {
+          action: 'play_card',
+          card_index: shown.index,
+          ...(shown.combat_card_id != null ? { card_cid: shown.combat_card_id } : {}),
+        };
+      }
+    }
+    const inner = cardHtml(shown, { disabled, selected, payload, pickable: !selectingHand && shown.requires_target });
     return `<div class="hand-card${count > 1 ? ' stacked' : ''}">${inner}${count > 1 ? `<span class="hand-count">×${count}</span>` : ''}</div>`;
   }).join('');
 
-  const queueHtml = pendingPlays.length
+  const queueHtml = !selectingHand && pendingPlays.length
     ? `<div class="play-queue" aria-live="polite"><span class="play-queue-label">已排队</span>${pendingPlays.map((p, i) => `<span class="play-queue-item"><b>${i + 1}</b>${esc(p.name)}${p.targetName ? ` → ${esc(p.targetName)}` : ''}</span>`).join('')}</div>`
     : '';
   // 移动端手牌区在页面下方，排队提示放到敌人区上方，出牌入队后立即可见；桌面端保持原位置
@@ -8108,6 +8130,24 @@ function renderCombat() {
     .filter(kind => kind !== 'exhaust' || pileTotal(pileGroups(kind)) > 0)
     .map(pileButtonHtml).join('');
   const discardPileBtn = pileButtonHtml('discard');
+  const handSelectHead = selectingHand
+    ? `<div class="selection-head hand-select-head">
+        ${gameBannerHtml(rich(handSelection.prompt || '选择卡牌'), { html: true, tipKeywords: handSelection.prompt || '' })}
+        ${handSelection.max_select > 1 ? `<span class="dim">${handSelection.selected_count || 0}/${handSelection.max_select}</span>` : ''}
+      </div>`
+    : '';
+  const handSelectFooter = selectingHand
+    ? `<div class="combat-endrow hand-select-endrow">
+        ${has('cancel_selection') ? gameBackButtonHtml({ act: 'cancel_selection', label: '取消', disabled: busy }) : ''}
+        <div class="pilebar">${pileBar}${discardPileBtn}</div>
+        ${gameConfirmButtonHtml({ act: 'confirm_selection', label: '确认', disabled: busy || !has('confirm_selection') })}
+      </div>`
+    : `<div class="combat-endrow">
+        ${has('undo_end_turn') ? actionBtn('undo_end_turn', '撤销结束回合', { cls: 'undoend' }) : ''}
+        <div class="pilebar">${pileBar}</div>
+        ${(has('end_turn') || !has('undo_end_turn')) ? actionBtn('end_turn', `结束第${state.turn}回合`, { disabled: !has('end_turn'), cls: 'endturn', tip: staticGameTipAttrs('END_TURN') }) : ''}
+        ${discardPileBtn}
+      </div>`;
 
   return `
     ${queueAboveEnemiesHtml}
@@ -8127,18 +8167,14 @@ function renderCombat() {
         ${powers ? `<div class="chips combat-powers">${powers}</div>` : ''}
       </div>
       ${threatChips.length ? `<div class="chips" style="margin-bottom:8px">${threatChips.join('')}</div>` : ''}
+      ${handSelectHead}
       <div class="combat-main">
-        <div class="hand${originalArtEnabled() ? '' : ' flow-cards'}">${handHtml || '<span class="empty">手牌为空</span>'}</div>
+        <div class="hand${originalArtEnabled() ? '' : ' flow-cards'}${selectingHand ? ' hand-selecting' : ''}">${handHtml || '<span class="empty">手牌为空</span>'}</div>
       </div>
       ${queueBelowHandHtml}
-      <div class="combat-endrow">
-        ${has('undo_end_turn') ? actionBtn('undo_end_turn', '撤销结束回合', { cls: 'undoend' }) : ''}
-        <div class="pilebar">${pileBar}</div>
-        ${(has('end_turn') || !has('undo_end_turn')) ? actionBtn('end_turn', `结束第${state.turn}回合`, { disabled: !has('end_turn'), cls: 'endturn', tip: staticGameTipAttrs('END_TURN') }) : ''}
-        ${discardPileBtn}
-      </div>
+      ${handSelectFooter}
     </div>
-    ${(!ready && !canPlay) ? '<div class="hint combat-hint">动画未结束，动作暂不可用…</div>' : ''}
+    ${(!selectingHand && !ready && !canPlay) ? '<div class="hint combat-hint">动画未结束，动作暂不可用…</div>' : ''}
   `;
 }
 

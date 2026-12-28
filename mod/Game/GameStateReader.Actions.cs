@@ -276,6 +276,18 @@ internal static partial class GameStateReader
             case "COMBAT":
                 if (combatState != null && inCombat)
                 {
+                    if (IsHandSelectionActive())
+                    {
+                        if (HasSelectableHandSelectionCards())
+                        {
+                            actions.Add(Descriptor("select_hand_card", requiresIndex: true));
+                        }
+                        if (CanConfirmHandSelection())
+                        {
+                            actions.Add(Descriptor("confirm_selection"));
+                        }
+                        break;
+                    }
                     var me = GetLocalPlayer(combatState);
                     var usable = ComputeCombatActionsUsable(screenContext, combatState, me, out _);
                     if (me?.PlayerCombatState != null)

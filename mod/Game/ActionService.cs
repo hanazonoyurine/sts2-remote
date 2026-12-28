@@ -152,6 +152,7 @@ internal static partial class ActionService
             "resolve_rewards" => ExecuteResolveRewardsAsync(request),
             "choose_reward_alternative" => ExecuteChooseRewardAlternativeAsync(request),
             "select_deck_card" => ExecuteSelectDeckCardAsync(request),
+            "select_hand_card" => ExecuteSelectHandCardAsync(request),
             "confirm_selection" => ExecuteConfirmSelectionAsync(),
             "skip_selection" => ExecuteSkipSelectionAsync(),
             "cancel_selection" => ExecuteCancelSelectionAsync(),

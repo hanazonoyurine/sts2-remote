@@ -1831,6 +1831,10 @@ body.mobile-ui main > .play-queue {
   background: var(--panel);
 }
 .combat-endrow { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+/* 战斗内选牌（熵/弃牌/升级等）：横幅在手牌上方，确认键在底部右侧 */
+.hand-select-head { margin: 2px 0 10px; }
+.hand-select-head .game-banner { margin-bottom: 0; }
+.hand-select-endrow .game-confirm { flex: 0 0 auto; margin-left: auto; }
 .combat-endrow .hint { margin: 0; text-align: left; line-height: 1.25; min-width: 0; }
 .combat-hint { margin: 0; text-align: center; line-height: 1.25; }
 body.mobile-ui .combat-hint { order: -1; margin-top: auto; }

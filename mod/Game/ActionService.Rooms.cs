@@ -507,16 +507,117 @@ internal static partial class ActionService
         return selectionChanged ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }
 
+    private static async Task<ActionOutcome> ExecuteSelectHandCardAsync(ActionRequest request)
+    {
+        RequireIndex(request, "select_hand_card");
+        var screen = GameStateReader.ResolveCurrentScreen();
+        var hand = GameStateReader.GetActiveCombatHand();
+        if (hand == null || !GameStateReader.IsHandSelectionActive())
+        {
+            throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "select_hand_card", screen });
+        }
+
+        var index = request.OptionIndex!.Value;
+        var card = GameStateReader.GetLocalHandCardByIndex(index);
+        if (card == null)
+        {
+            throw new ApiException(409, "invalid_target", "option_index is out of range.", new
+            {
+                action = "select_hand_card",
+                option_index = index
+            });
+        }
+
+        var selectedBefore = GameStateReader.GetHandSelectionSelectedCards();
+        var wasSelected = selectedBefore.Any(selected => ReferenceEquals(selected, card));
+        NCardHolder? holder = null;
+        try
+        {
+            holder = hand.GetCardHolder(card);
+        }
+        catch
+        {
+            holder = null;
+        }
+        var holderVisible = holder != null &&
+            GodotObject.IsInstanceValid(holder) &&
+            holder.IsVisibleInTree();
+        if (!wasSelected && !holderVisible)
+        {
+            throw new ApiException(409, "invalid_target", "The selected card is not selectable during the current selection.", new
+            {
+                action = "select_hand_card",
+                option_index = index
+            });
+        }
+        if (holder == null || !GodotObject.IsInstanceValid(holder))
+        {
+            throw new ApiException(409, "invalid_target", "The selected card is not clickable in the hand selection.", new
+            {
+                action = "select_hand_card",
+                option_index = index
+            });
+        }
+
+        holder.EmitSignal(NCardHolder.SignalName.Pressed, holder);
+        var changed = await WaitForConditionAsync(() =>
+        {
+            if (!GameStateReader.IsHandSelectionActive())
+            {
+                return true;
+            }
+            var now = GameStateReader.GetHandSelectionSelectedCards();
+            if (now.Count != selectedBefore.Count)
+            {
+                return true;
+            }
+            for (var i = 0; i < now.Count; i++)
+            {
+                if (!ReferenceEquals(now[i], selectedBefore[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }, TimeSpan.FromSeconds(5));
+        return changed
+            ? ActionOutcome.Completed()
+            : ActionOutcome.Pending("Hand selection state did not change.");
+    }
+
     private static async Task<ActionOutcome> ExecuteConfirmSelectionAsync()
     {
+        if (GameStateReader.IsHandSelectionActive())
+        {
+            var hand = GameStateReader.GetActiveCombatHand();
+            var confirm = GameStateReader.GetHandSelectionConfirmButton(hand);
+            if (hand == null ||
+                confirm == null ||
+                !GodotObject.IsInstanceValid(confirm) ||
+                !confirm.IsVisibleInTree() ||
+                !confirm.IsEnabled)
+            {
+                throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new
+                {
+                    action = "confirm_selection",
+                    screen = GameStateReader.ResolveCurrentScreen()
+                });
+            }
+            confirm.ForceClick();
+            var stable = await WaitForConditionAsync(
+                () => !GodotObject.IsInstanceValid(hand) || !GameStateReader.IsHandSelectionActive(),
+                TimeSpan.FromSeconds(8));
+            return stable ? ActionOutcome.Completed("Hand selection confirmed.") : ActionOutcome.Pending();
+        }
+
         var currentScreen = ActiveScreenContext.Instance.GetCurrentScreen();
         var screen = GameStateReader.ResolveScreen(currentScreen);
         if (currentScreen is not NCardGridSelectionScreen gridScreen || !GameStateReader.CanConfirmSelection(currentScreen))
         {
             throw new ApiException(409, "invalid_action", "Action is not available in the current state.", new { action = "confirm_selection", screen });
         }
-        var stable = await ConfirmDeckSelectionFlowAsync(gridScreen, DateTime.UtcNow + TimeSpan.FromSeconds(8));
-        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+        var stableSelection = await ConfirmDeckSelectionFlowAsync(gridScreen, DateTime.UtcNow + TimeSpan.FromSeconds(8));
+        return stableSelection ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }
 
     private static async Task<bool> ConfirmDeckSelectionFlowAsync(NCardGridSelectionScreen screen, DateTime deadline)

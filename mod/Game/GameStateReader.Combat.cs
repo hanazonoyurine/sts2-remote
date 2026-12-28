@@ -1,5 +1,6 @@
 using System.Reflection;
 using Godot;
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -9,7 +10,11 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
 using MegaCrit.Sts2.Core.Runs;
@@ -84,6 +89,7 @@ internal static partial class GameStateReader
 
         var handPayloads = hand.Select((card, index) => BuildHandCard(combatState, card, index)).ToArray();
         TargetDamagePreview.Populate(hand, handPayloads, enemies);
+        var handSelection = BuildHandSelectionPayload(hand, handPayloads);
         var lethalRisks = BuildLethalRisks(me.Creature, enemyPayloads);
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -92,10 +98,222 @@ internal static partial class GameStateReader
             ["player"] = playerPayload,
             ["players"] = GetOrderedCombatPlayers(combatState).Select(BuildPlayerSummary).ToArray(),
             ["hand"] = handPayloads,
+            ["hand_selection"] = handSelection,
             ["enemies"] = enemyPayloads,
             ["end_turn_will_kill_player"] = lethalRisks.Any(risk => risk is Dictionary<string, object?> dict && dict["will_kill_player"] is true),
             ["lethal_risks"] = lethalRisks
         };
+    }
+
+    // 战斗内的选牌（熵/弃牌/升级等）不是在独立屏幕上进行的，而是 NPlayerHand 进入
+    // SimpleSelect / UpgradeSelect 模式，screen 仍是 COMBAT。这里把这层状态暴露给网页端，
+    // 并给手牌标出 selected/selectable，避免网页误判成“动画未结束”。
+    private static Dictionary<string, object?>? BuildHandSelectionPayload(
+        IReadOnlyList<CardModel> hand,
+        Dictionary<string, object?>[] handPayloads)
+    {
+        if (!TryGetHandSelectionInfo(out var prefs, out var selectedCards))
+        {
+            return null;
+        }
+
+        var handNode = GetActiveCombatHand();
+        if (handNode == null)
+        {
+            return null;
+        }
+
+        var rawMode = TryRead(() => handNode.CurrentMode.ToString(), "SimpleSelect");
+        var selectionMode = string.Equals(rawMode, "UpgradeSelect", StringComparison.Ordinal)
+            ? "upgrade_select"
+            : "simple_select";
+        var selectedSet = new HashSet<CardModel>(selectedCards);
+        var selectedIndices = new List<int>();
+        var selectableIndices = new List<int>();
+
+        for (var i = 0; i < hand.Count; i++)
+        {
+            var card = hand[i];
+            var isSelected = selectedSet.Contains(card);
+            NCardHolder? holder = null;
+            try
+            {
+                holder = handNode.GetCardHolder(card);
+            }
+            catch
+            {
+                holder = null;
+            }
+            var holderVisible = holder != null &&
+                GodotObject.IsInstanceValid(holder) &&
+                TryRead(() => holder.IsVisibleInTree(), false);
+            // SimpleSelect 点击已选牌可以取消；UpgradeSelect 点击另一张会替换预览，
+            // 已选牌本身没有可点击的 Holder。
+            var selectable = selectionMode == "simple_select"
+                ? (isSelected || holderVisible)
+                : holderVisible;
+            handPayloads[i]["selected"] = isSelected;
+            handPayloads[i]["selectable"] = selectable;
+            if (isSelected)
+            {
+                selectedIndices.Add(i);
+            }
+            if (selectable)
+            {
+                selectableIndices.Add(i);
+            }
+        }
+
+        var prompt = TryRead(() => prefs.Prompt.GetFormattedText(), string.Empty) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            prompt = "选择卡牌";
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["kind"] = "hand_card_select",
+            ["mode"] = selectionMode,
+            ["prompt"] = prompt.Trim(),
+            ["min_select"] = prefs.MinSelect,
+            ["max_select"] = prefs.MaxSelect,
+            ["selected_count"] = selectedIndices.Count,
+            ["selected_indices"] = selectedIndices.ToArray(),
+            ["selectable_indices"] = selectableIndices.ToArray(),
+            ["requires_confirmation"] = true,
+            ["can_confirm"] = CanConfirmHandSelection(),
+            ["can_skip"] = false,
+            ["can_cancel"] = false
+        };
+    }
+
+    public static NPlayerHand? GetActiveCombatHand()
+    {
+        try
+        {
+            return NCombatRoom.Instance?.Ui?.Hand;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetHandSelectionInfo(out CardSelectorPrefs prefs, out List<CardModel> selectedCards)
+    {
+        prefs = default;
+        selectedCards = new List<CardModel>();
+        var hand = GetActiveCombatHand();
+        if (hand == null || !TryRead(() => hand.IsInCardSelection, false))
+        {
+            return false;
+        }
+        if (TryReadMember(hand, "_prefs") is not CardSelectorPrefs typedPrefs)
+        {
+            return false;
+        }
+        prefs = typedPrefs;
+        if (TryReadMember(hand, "_selectedCards") is System.Collections.IEnumerable selected)
+        {
+            foreach (var item in selected)
+            {
+                if (item is CardModel card)
+                {
+                    selectedCards.Add(card);
+                }
+            }
+        }
+        return true;
+    }
+
+    public static bool IsHandSelectionActive()
+    {
+        return TryGetHandSelectionInfo(out _, out _);
+    }
+
+    public static List<CardModel> GetHandSelectionSelectedCards()
+    {
+        return TryGetHandSelectionInfo(out _, out var selectedCards)
+            ? selectedCards
+            : new List<CardModel>();
+    }
+
+    public static CardModel? GetLocalHandCardByIndex(int index)
+    {
+        try
+        {
+            var combatState = CombatManager.Instance.DebugOnlyGetState();
+            var me = GetLocalPlayer(combatState);
+            var cards = me?.PlayerCombatState?.Hand?.Cards;
+            if (cards == null || index < 0 || index >= cards.Count)
+            {
+                return null;
+            }
+            return cards[index];
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool HasSelectableHandSelectionCards()
+    {
+        if (!TryGetHandSelectionInfo(out _, out var selectedCards))
+        {
+            return false;
+        }
+        var hand = GetActiveCombatHand();
+        if (hand == null)
+        {
+            return false;
+        }
+        var rawMode = TryRead(() => hand.CurrentMode.ToString(), "SimpleSelect");
+        var selectionMode = string.Equals(rawMode, "UpgradeSelect", StringComparison.Ordinal)
+            ? "upgrade_select"
+            : "simple_select";
+        if (selectionMode == "simple_select" && selectedCards.Count > 0)
+        {
+            return true;
+        }
+        var cards = GetLocalPlayer(CombatManager.Instance.DebugOnlyGetState())?.PlayerCombatState?.Hand?.Cards;
+        if (cards == null)
+        {
+            return false;
+        }
+        foreach (var card in cards)
+        {
+            var holder = TryRead(() => hand.GetCardHolder(card), (NCardHolder?)null);
+            if (holder != null && GodotObject.IsInstanceValid(holder) && TryRead(() => holder.IsVisibleInTree(), false))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static NButton? GetHandSelectionConfirmButton(NPlayerHand? hand = null)
+    {
+        hand ??= GetActiveCombatHand();
+        if (hand == null || !GodotObject.IsInstanceValid(hand))
+        {
+            return null;
+        }
+        return TryReadMember(hand, "_selectModeConfirmButton") as NButton
+            ?? hand.GetNodeOrNull<NButton>("%SelectModeConfirmButton");
+    }
+
+    public static bool CanConfirmHandSelection()
+    {
+        var hand = GetActiveCombatHand();
+        if (hand == null || !TryGetHandSelectionInfo(out _, out _))
+        {
+            return false;
+        }
+        var confirm = GetHandSelectionConfirmButton(hand);
+        return confirm != null &&
+            GodotObject.IsInstanceValid(confirm) &&
+            TryRead(() => confirm.IsVisibleInTree() && confirm.IsEnabled, false);
     }
 
     private static Dictionary<string, object?> BuildPlayerSummary(Player player)
@@ -391,6 +609,11 @@ internal static partial class GameStateReader
         if (screenContext is not NCombatRoom)
         {
             reason = "not_in_combat_room";
+            return false;
+        }
+        if (IsHandSelectionActive())
+        {
+            reason = "hand_selection";
             return false;
         }
         if (ActionService.HasRecentActivity(TimeSpan.FromMilliseconds(250)))

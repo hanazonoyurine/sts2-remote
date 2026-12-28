@@ -25,6 +25,7 @@
 
 ### 修复
 
+- 适配战斗内的手牌选牌流程（如「熵」回合开始「变化手牌中的 1 张牌」）：该流程在游戏内是 `NPlayerHand` 进入 `SimpleSelect` / `UpgradeSelect` 模式，`screen` 仍为 `COMBAT`；Mod `/state` 新增 `combat.hand_selection`（`kind="hand_card_select"`、`mode`、`prompt`、`min_select`、`max_select`、`selected_count`、`selected_indices`、`selectable_indices`、`can_confirm` 等），每张手牌补充 `selected` / `selectable`，`action_readiness.reason` 标记为 `hand_selection`，动作列表改为暴露 `select_hand_card`（`option_index` 为手牌索引，可切换选中/取消选中）与 `confirm_selection`；网页端战斗界面手牌上方显示原版横幅提示，选牌时按单张手牌展示并高亮选中牌，底部显示确认键（满足数量后才启用），不再误显示「动画未结束」。已用实际「熵」触发流程验证选中/取消/确认与随机变化结果。
 - 网页端返回/确认键还原游戏 `NBackButton` 的「按住拖出再移回」逻辑：按下后拖出按钮恢复未按下外观但保留按住标记，按住移回时屏蔽悬停放大/金边并重新进入按下视觉（返回键回 1.0、确认键到 0.95，压暗 75%、隐藏描边），在按钮内松开正常触发一次点击；在按钮外松开则清理状态，再移回按普通悬停处理；同时处理 `pointercancel`、窗口失焦、页面隐藏和鼠标按键状态兜底清理，加入 `.is-armed` / `.is-pressed` 状态样式。
 - 所有确认按钮（原画选角出发、卡包确认、选牌确认、升级预览确定）也改为贴视口右下角，与返回按钮左右对称：固定 `right: -26.52px; bottom: 122px`、默认 `1px` 缩放、右侧约 1/5 裁切，缩放轴 `calc(100% - 15.52px) 18px` 对称；移除了原画选角对确认键的 1.5u 放大/单独坐标与移动端 0.92px 缩放。
 - 所有返回按钮统一为暂停菜单返回键的样式与位置：`game-back` 固定贴视口左下角（`left: -26.52px; bottom: 122px`，默认 `1px` 缩放与 `15.52px 18px` 缩放轴，左侧约 1/5 被裁切），单人模式、角色选择（含原画全屏选角）、时间线、商店货架、卡包/选牌/升级预览及药水目标选择的返回键全部一致；移除了原画选角对返回键的 1.5u 放大/单独坐标以及移动端对返回键的 0.92px 缩放。
