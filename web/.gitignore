@@ -11,6 +11,7 @@
 *.webp
 
 # 游戏衍生素材：从自有游戏副本本地生成，不随源码仓库分发
+/public/favicon.ico
 /public/assets/
 /public/icons/
 /public/locales/

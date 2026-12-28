@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec, execFile, execFileSync } from 'node:child_process';
 import zlib from 'node:zlib';
+import { extractExeIcons, resolveGameExe } from './exe-icon.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
@@ -251,6 +252,65 @@ function sendJson(res, status, payload) {
 
 const GAME_LAUNCH_URL = process.env.STS2_GAME_URL || 'steam://rungameid/2868840';
 
+/* ---------- 网页图标：按需从本机游戏 exe 提取，不随公开仓库分发游戏素材 ---------- */
+let gameExeResolved = { path: '', checkedAt: 0 };
+const GAME_EXE_RETRY_MS = 60_000;
+function findGameExe() {
+  if (gameExeResolved.path) {
+    try {
+      if (fs.statSync(gameExeResolved.path).isFile()) return gameExeResolved.path;
+    } catch { /* 路径失效时重新探测 */ }
+    gameExeResolved = { path: '', checkedAt: 0 };
+  }
+  const now = Date.now();
+  if (now - gameExeResolved.checkedAt < GAME_EXE_RETRY_MS) return '';
+  gameExeResolved.checkedAt = now;
+  const found = resolveGameExe(__dirname);
+  if (found) gameExeResolved.path = found;
+  return found;
+}
+
+let gameIconCache = { exePath: '', mtimeMs: 0, ico: null, png: null };
+function getGameIconBuffer(kind) {
+  const exePath = findGameExe();
+  if (!exePath) return null;
+  let stat;
+  try { stat = fs.statSync(exePath); } catch { return null; }
+  if (gameIconCache.exePath !== exePath || gameIconCache.mtimeMs !== stat.mtimeMs) {
+    try {
+      const { ico, png256 } = extractExeIcons(exePath);
+      gameIconCache = { exePath, mtimeMs: stat.mtimeMs, ico, png: png256 };
+    } catch (e) {
+      console.warn('[favicon] 从游戏 exe 提取图标失败：', e.message);
+      gameIconCache = { exePath, mtimeMs: stat.mtimeMs, ico: null, png: null };
+    }
+  }
+  return kind === 'png' ? gameIconCache.png : gameIconCache.ico;
+}
+
+function serveGameIcon(req, res, kind) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' }).end('405');
+    return;
+  }
+  const fileName = kind === 'png' ? 'apple-touch-icon.png' : 'favicon.ico';
+  let buf = getGameIconBuffer(kind);
+  if (!buf) {
+    // 找不到 exe 时回退本地生成好的静态图标（node tools/make_favicon.mjs）
+    try { buf = fs.readFileSync(path.join(PUBLIC, fileName)); } catch { buf = null; }
+  }
+  if (!buf) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(req.method === 'HEAD' ? undefined : '404');
+    return;
+  }
+  res.writeHead(200, {
+    'content-type': kind === 'png' ? 'image/png' : 'image/x-icon',
+    'content-length': String(buf.length),
+    'cache-control': 'public, max-age=86400',
+  });
+  res.end(req.method === 'HEAD' ? undefined : buf);
+}
+
 /* 直接调用 steam.exe -applaunch <appid>，避免走 steam:// URL 协议弹起 Steam 主窗口/启动中提示。
    找不到 Steam 或 URL 不是默认 rungameid 形式时，退回原来的 URL 协议启动。 */
 function steamAppIdFromUrl(raw) {
@@ -465,6 +525,8 @@ function start(port, attempt = 0) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://placeholder');
     if (!gate(req, res, url)) return;
+    if (url.pathname === '/favicon.ico') return serveGameIcon(req, res, 'ico');
+    if (url.pathname === '/apple-touch-icon.png') return serveGameIcon(req, res, 'png');
     if (url.pathname.startsWith('/api/game/')) return handleGameControl(req, res, url);
     if (url.pathname === '/api/mod/install') return handleModInstall(req, res, url);
     const urlPath = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams : '');

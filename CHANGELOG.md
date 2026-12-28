@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 网页端补齐站点图标，使用与游戏 `SlayTheSpire2.exe` 相同的像素图标：从 exe 的 `RT_GROUP_ICON` 提取 `16/32/48/64/128/256` 多尺寸 `favicon.ico` 与内嵌 `256×256` PNG `apple-touch-icon.png`，`index.html` 增加 `<link rel="icon">` 与 `<link rel="apple-touch-icon">`；`web/exe-icon.mjs` 纯 Node 解析 PE 资源并按 `STS2_GAME_DIR`、`config.json` 的 `gameDir`、Steam 库顺序定位 exe，`server.mjs` 提供 `/favicon.ico`、`/apple-touch-icon.png` 按需提取路由，`web/tools/make_favicon.mjs` 可为静态托管生成到 `public/`（产物被 `.gitignore` 排除，不随仓库分发游戏素材）。同时消除浏览器请求 `/favicon.ico` 的 404。
+
 - 桌面端网页还原游戏原版鼠标指针：从 `ui_atlas` 接入 `cursor_default`（44×58，热点 14,5）、`cursor_tilted`（按下任意鼠标键时切换）与 `cursor_inspect`（63×62，热点 12,12）三套光标；去掉网页原有的手型/准星/禁用光标，按钮统一使用游戏箭头，遗物栏、遗物弹窗图标、百科大全条目使用查看光标；仅对 `(hover: hover) and (pointer: fine)` 的鼠标设备生效，输入框保留文本光标，移动端触摸无影响。Mod 资源配方与图标清单同步新增 `icons/cursors/*`（共 7 套光标贴图，含地图绘制用 quill/eraser）。
 
 - 网页端快速读档/继续当前局改为还原游戏角色专用纹理过场：按 `state.run.character_id`（主菜单取 `/state` 新增的 `saved_run.character_id`）映射 `ironclad` / `silent` / `necrobinder` 过渡贴图，用 WebGL 还原 `texture_transition` 的 0.8 秒线性渐黑，竖屏与宽屏按等比铺满居中裁切避免过渡图变形；渐黑结束后切回纯黑 CSS 遮罩，淡出仍按 `FadeIn` 的 0.8 秒 Cubic Ease In；角色/贴图/WebGL 不可用时自动回退原纯黑淡入淡出。渲染时预加载当前角色过渡图，Mod `quick_sl` 也改为传 `CharacterSelectTransitionPath` 的角色专用过渡（与主菜单 Continue 一致）。

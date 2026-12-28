@@ -87,6 +87,8 @@ public/locales/      旧的本地化静态备份
 
 联网运行 Mod 时不需要这些目录：图标与卡框由 Mod 从游戏 PCK 按需生成。只有需要离线回退时，才从自己合法的游戏副本提取/整理图标到 `public/icons/`，并运行 `python tools/sync_icons.py` 生成 `public/assets/icons/`。贴图通道解码问题见 [`纹理解码注意事项.md`](纹理解码注意事项.md)。
 
+网页站点图标（`public/favicon.ico` 与 `public/apple-touch-icon.png`）同样属于本地生成素材、不提交仓库：直接运行 `server.mjs` 时会在请求 `/favicon.ico`、`/apple-touch-icon.png` 时从本机 `SlayTheSpire2.exe` 按需提取；若由外层网关直接托管 `public/`（例如 GSS），可先运行 `node tools/make_favicon.mjs` 把图标生成到 `public/`（同样按 `STS2_GAME_DIR`、`config.json` 的 `gameDir`、Steam 库顺序查找 exe，也可传入游戏目录）。
+
 ## 外网访问
 
 默认只监听 `127.0.0.1`。需要外网访问时可用 `外网启动.ps1` 启动双栈监听并生成 `token.txt`，或放到带 HTTPS 与鉴权的反向代理后面。**不要把 Mod 的 8080 直接映射到公网。** `POST /api/mod/install` 会校验同源 `Origin`，拒绝跨站请求。
@@ -95,6 +97,7 @@ public/locales/      旧的本地化静态备份
 
 ```text
 server.mjs                 静态托管 + /api 反代 + /api/mod/install
+exe-icon.mjs               从 SlayTheSpire2.exe 提取图标与查找游戏路径（纯 Node，无第三方依赖）
 public/                    经典界面与伪装界面源码
 scripts/install-mod.ps1    下载/校验/安装 Mod
 scripts/launch-game.ps1    通过 WMI 静默启动 Steam（隔离 Job Object，自动重启位于 Job 中的空闲 Steam）
