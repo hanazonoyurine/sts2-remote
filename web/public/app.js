@@ -5355,8 +5355,14 @@ const CARD_ORB_KIND = {
   闪电: 'orb_lightning', 冰霜: 'orb_frost', 黑暗: 'orb_dark', 玻璃: 'orb_glass', 等离子: 'orb_plasma',
 };
 
+/* 「造成N点伤害M次」的次数写法 → 阿拉伯数字；游戏多段伤害的“两次/一次”统一显示为 ×2/×1 */
+const CARD_CN_NUM = { 一: '1', 两: '2', 二: '2', 三: '3', 四: '4', 五: '5', 六: '6', 七: '7', 八: '8', 九: '9', 十: '10' };
+function cardHitCountNum(raw) {
+  return CARD_CN_NUM[raw] || raw;
+}
+
 /* 精简卡牌描述（仅 cardCompactOn 开启时由 cardDescHtml 调用）：
-   把样式串里的「造成/获得 N点伤害/格挡」「给予/获得 N层XX」换成私有区标记 + 数字，保留数字原本的红/绿染色；
+   把样式串里的「造成N点伤害M次」「造成/获得 N点伤害/格挡」「给予/获得 N层XX」换成私有区标记 + 数字，保留数字原本的红/绿染色；
    「受到/失去 N点伤害」这类自伤/反伤保留原文。rich() 之后由 cardDescHtml 落成图标 + 数值。 */
 function cardCompactIconify(styled) {
   const s = String(styled || '');
@@ -5364,7 +5370,8 @@ function cardCompactIconify(styled) {
   const buffWords = Object.keys(CARD_BUFF_KIND).join('|');
   const orbWords = Object.keys(CARD_ORB_KIND).join('|');
   const re = new RegExp(
-    `(?:造成|获得)?\\d+点(?:伤害|格挡)`
+    `造成(\\d+|X)点伤害(\\d+|X|[一二两三四五六七八九十]+)次`
+    + `|(?:造成|获得)?\\d+点(?:伤害|格挡)`
     + `|(?:给予|获得)\\d+层(?:${statusWords})(?:和(?:${statusWords}))?`
     + `|(?:失去|回复)\\d+点生命`
     + `|(?:获得|失去)\\d+点(?:${buffWords})`
@@ -5404,6 +5411,21 @@ function cardCompactIconify(styled) {
   const emit = (kind, num, t) => { out += `\uE100${kind}${t ? `[${t}]${num}[/${t}]` : num}\uE101`; };
   while ((m = re.exec(plain))) {
     const tok = m[0];
+    if (m[1] != null) {
+      // 「造成N点伤害M次」→ 攻击意图图标 + N×M（次数“一/两”等统一转成数字，保留两处数值原染色）
+      const dmg = m[1];
+      const hits = cardHitCountNum(m[2]);
+      const dmgAt = m.index + 2;
+      const hitsAt = dmgAt + dmg.length + 3; // “点伤害”共 3 字
+      const tD = tagAt[dmgAt];
+      const tH = tagAt[hitsAt];
+      const dHtml = tD ? `[${tD}]${dmg}[/${tD}]` : dmg;
+      const hHtml = tH ? `[${tH}]${hits}[/${tH}]` : hits;
+      flush(last, m.index);
+      out += `\uE100D${dHtml}×${hHtml}\uE101`;
+      last = m.index + tok.length;
+      continue;
+    }
     if (tok.endsWith('张牌')) {
       // 「抽N张牌」：保留“抽”字，只把「N张牌」换成卡牌图标 + 数字
       const num = tok.slice(1, tok.indexOf('张'));
