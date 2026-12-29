@@ -1693,6 +1693,7 @@ html[lang="en"] .ri { font-style: italic; }
 .card-inline-ico .ci-ico { height: 1.12em; width: 1.12em; flex: 0 0 auto; object-fit: contain; }
 .card-inline-ico .ci-v { line-height: 1; }
 .ci-keep { white-space: nowrap; }
+.rich-keep { white-space: nowrap; }
 @keyframes fxSine {
   0%, 50%, 100% { transform: translateY(0); }
   12.5%, 37.5% { transform: translateY(0.566px); }
@@ -3246,7 +3247,6 @@ button.timeline-slot:hover:not(:disabled) { border-color: var(--accent); backgro
 .native-card.nc-desc-sm .ncard-desc-in { font-size: 5.3cqw; line-height: 0.98; }
 .native-card.nc-desc-xs .ncard-desc-in { font-size: 4.55cqw; line-height: 0.96; }
 .ncard-desc .rich-ico { height: 1.05em; width: 1.05em; vertical-align: -0.18em; margin: 0 0.04em; }
-.ncard-desc .nc-keep { white-space: nowrap; }
 
 .ncard-plaque {
   position: absolute; left: 50%; top: 50.237%; transform: translateX(-50%);

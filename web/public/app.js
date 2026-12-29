@@ -5549,16 +5549,22 @@ function cardCompactIconSrc(kind, n) {
 
 /* 卡牌描述 → HTML（原画 / 图标 / 文字模式共用）。开关开启时把占位标记换成意图/状态/机制图标 + 数值。 */
 function cardDescHtml(styled) {
-  const html = rich(cardCompactOn ? cardCompactIconify(styled) : styled);
-  if (!cardCompactOn) return html;
-  // 图标 + 数值 + 紧跟的标点作为整体不拆行（避免句号被甩到下一行行首）
-  return html.replace(/\uE100([A-Za-z_]+)([\s\S]*?)\uE101([，。！？；：、,.!?;:）】》]?)/g, (m, kind, numHtml, punct) => {
-    const n = parseInt(String(numHtml).replace(/<[^>]+>/g, ''), 10) || 0;
-    const src = cardCompactIconSrc(kind, n);
-    const cls = kind === 'D' ? 'ci-dmg' : kind === 'B' ? 'ci-blk' : 'ci-buff';
-    const ico = `<span class="card-inline-ico ${cls}"><img class="ci-ico" src="${src}" alt="" draggable="false" /><span class="ci-v">${numHtml}</span></span>`;
-    return punct ? `<span class="ci-keep">${ico}${punct}</span>` : ico;
-  });
+  let html = rich(cardCompactOn ? cardCompactIconify(styled) : styled);
+  if (cardCompactOn) {
+    // 图标 + 数值 + 紧跟的标点作为整体不拆行（避免句号被甩到下一行行首）
+    html = html.replace(/\uE100([A-Za-z_]+)([\s\S]*?)\uE101([，。！？；：、,.!?;:）】》]?)/g, (m, kind, numHtml, punct) => {
+      const n = parseInt(String(numHtml).replace(/<[^>]+>/g, ''), 10) || 0;
+      const src = cardCompactIconSrc(kind, n);
+      const cls = kind === 'D' ? 'ci-dmg' : kind === 'B' ? 'ci-blk' : 'ci-buff';
+      const ico = `<span class="card-inline-ico ${cls}"><img class="ci-ico" src="${src}" alt="" draggable="false" /><span class="ci-v">${numHtml}</span></span>`;
+      return punct ? `<span class="ci-keep">${ico}${punct}</span>` : ico;
+    });
+  }
+  // 内联资源小图标（能量/星标等）后紧跟的标点必须粘在一起，避免换行时把句号/逗号甩到下一行行首。
+  return html.replace(
+    /((?:<img class="rich-ico"[^>]*>\s*)+)([，。！？；：、,.!?;:）】》]+)/g,
+    '<span class="rich-keep">$1$2</span>'
+  );
 }
 
 const NC_FRAME_MAT = {
@@ -5660,11 +5666,7 @@ function nativeCardHtml(card, o, rootClass, rootAttrs, artSrc, cost, hideCost, t
   const starHtml = card.star_cost
     ? `<div class="ncard-star">${info.starIconUrl ? `<img src="${esc(info.starIconUrl)}" ${imgAttr} />` : ''}<span>${esc(card.star_cost)}</span></div>`
     : '';
-  // 内联资源图标后紧跟的标点必须粘在一起，避免换行时把句号/逗号甩到下一行行首。
-  const descHtml = cardDescHtml(text).replace(
-    /((?:<img class="rich-ico"[^>]*>\s*)+)([，。！？；：、,.!?;:）】》])/g,
-    '<span class="nc-keep">$1$2</span>'
-  );
+  const descHtml = cardDescHtml(text);
   return `
     <div class="${rootClass}${info.isAncient ? ' nc-ancient' : ''}${descCls}${titleCls}" ${rootAttrs} style="${vars}">
       ${layers}
