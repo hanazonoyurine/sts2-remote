@@ -8115,9 +8115,9 @@ function renderCombat() {
   const queueHtml = !selectingHand && pendingPlays.length
     ? `<div class="play-queue" aria-live="polite"><span class="play-queue-label">已排队</span>${pendingPlays.map((p, i) => `<span class="play-queue-item"><b>${i + 1}</b>${esc(p.name)}${p.targetName ? ` → ${esc(p.targetName)}` : ''}</span>`).join('')}</div>`
     : '';
-  // 移动端手牌区在页面下方，排队提示放到敌人区上方，出牌入队后立即可见；桌面端保持原位置
+  // 移动端手牌区在页面下方，排队提示放到敌人区上方，出牌入队后立即可见；桌面端放到战斗区下方
   const queueAboveEnemiesHtml = mobileUiMode() ? queueHtml : '';
-  const queueBelowHandHtml = mobileUiMode() ? '' : queueHtml;
+  const queueBelowCombatHtml = mobileUiMode() ? '' : queueHtml;
 
   const threat = c.threat;
   const threatChips = [];
@@ -8174,9 +8174,9 @@ function renderCombat() {
       <div class="combat-main">
         <div class="hand${originalArtEnabled() ? '' : ' flow-cards'}${selectingHand ? ' hand-selecting' : ''}">${handHtml || '<span class="empty">手牌为空</span>'}</div>
       </div>
-      ${queueBelowHandHtml}
       ${handSelectFooter}
     </div>
+    ${queueBelowCombatHtml}
     ${(!selectingHand && !ready && !canPlay) ? '<div class="hint combat-hint">动画未结束，动作暂不可用…</div>' : ''}
   `;
 }

@@ -1856,8 +1856,8 @@ button.endturn { padding: 6px 12px; font-size: 12.5px; border-radius: 7px; font-
 .play-queue-label { color: #d9b36c; font-weight: 600; }
 .play-queue-item { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, .03); line-height: 1.35; }
 .play-queue-item b { color: #d9b36c; font-weight: 600; }
-/* 移动端出牌排队提示作为独立条放在敌人区上方，沿用面板底色与圆角 */
-body.mobile-ui main > .play-queue {
+/* 出牌排队提示作为独立条放在战斗区（或移动端敌人区上方）外，沿用面板底色与圆角 */
+main > .play-queue {
   margin-top: 0;
   padding: 6px 10px;
   border: 1px solid var(--line);
