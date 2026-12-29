@@ -36,6 +36,43 @@ internal static partial class GameStateReader
             .ToArray();
     }
 
+    // 战斗内牌堆：网页端抽牌堆/弃牌堆/消耗堆按钮与弹层直接展示这些卡牌。
+    // 抽牌堆按原版 NCardPileScreen 的展示顺序按稀有度排序，弃牌/消耗堆保持牌堆顺序。
+    private static object[] BuildPileCards(CardPile pile, bool sortByRarity)
+    {
+        try
+        {
+            IEnumerable<CardModel> cards = pile.Cards;
+            if (sortByRarity)
+            {
+                cards = cards.OrderBy(card => TryRead(() => (int)card.Rarity, 0));
+            }
+            return cards.Select(CardPayloads.Build).ToArray();
+        }
+        catch
+        {
+            return Array.Empty<object>();
+        }
+    }
+
+    private static Dictionary<string, object?>? BuildPilesPayload(CombatState? combatState)
+    {
+        var me = GetLocalPlayer(combatState);
+        var meState = me?.PlayerCombatState;
+        if (meState == null)
+        {
+            return null;
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["draw"] = BuildPileCards(meState.DrawPile, true),
+            ["discard"] = BuildPileCards(meState.DiscardPile, false),
+            ["exhaust"] = BuildPileCards(meState.ExhaustPile, false),
+            ["play"] = BuildPileCards(meState.PlayPile, false)
+        };
+    }
+
     private static Dictionary<string, object?>? BuildCombatPayload(
         MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext.IScreenContext? screenContext,
         CombatState? combatState,
@@ -91,6 +128,7 @@ internal static partial class GameStateReader
         TargetDamagePreview.Populate(hand, handPayloads, enemies);
         var handSelection = BuildHandSelectionPayload(hand, handPayloads);
         var lethalRisks = BuildLethalRisks(me.Creature, enemyPayloads);
+        var piles = BuildPilesPayload(combatState);
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -99,6 +137,10 @@ internal static partial class GameStateReader
             ["players"] = GetOrderedCombatPlayers(combatState).Select(BuildPlayerSummary).ToArray(),
             ["hand"] = handPayloads,
             ["hand_selection"] = handSelection,
+            ["draw"] = piles?["draw"] ?? Array.Empty<object>(),
+            ["discard"] = piles?["discard"] ?? Array.Empty<object>(),
+            ["exhaust"] = piles?["exhaust"] ?? Array.Empty<object>(),
+            ["play"] = piles?["play"] ?? Array.Empty<object>(),
             ["enemies"] = enemyPayloads,
             ["end_turn_will_kill_player"] = lethalRisks.Any(risk => risk is Dictionary<string, object?> dict && dict["will_kill_player"] is true),
             ["lethal_risks"] = lethalRisks

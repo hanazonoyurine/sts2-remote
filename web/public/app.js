@@ -7907,6 +7907,7 @@ function pileGroups(kind) {
 }
 
 function pileGroupCount(g) {
+  if (g && Number.isFinite(Number(g.count)) && Number(g.count) > 0) return Number(g.count);
   const m = String((g && g.line) || '').match(/\*(\d+)/);
   return m ? Number(m[1]) : 1;
 }
@@ -7931,6 +7932,20 @@ function pileCardMeta(cardId) {
 }
 
 function pileCardData(g) {
+  // 新 Mod 的 combat.draw/discard/exhaust 直接返回完整卡牌对象，保留卡框/原画/升级与精简描述等字段
+  if (g && !g.line && (g.card_id || g.resolved_rules_text || g.rules_text)) {
+    return Object.assign({
+      name: '卡牌',
+      upgraded: false,
+      energy_cost: 0,
+      costs_x: false,
+      star_cost: 0,
+      resolved_rules_text: g.resolved_rules_text || g.rules_text || '',
+      card_id: g.card_id || '',
+      card_type: g.card_type || g.type || '',
+      rarity: g.rarity || '',
+    }, g);
+  }
   const raw = String((g && g.line) || (g && g.card_ids || []).join(' / ') || '').trim();
   const m = raw.match(/^(.*?)(?:\s*\[([^\]]+)\])?\s*[：:]\s*([\s\S]*)$/);
   let name = (m ? m[1] : raw).replace(/\*\d+/g, '').trim();
