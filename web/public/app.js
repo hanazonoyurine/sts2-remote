@@ -5369,8 +5369,12 @@ function cardCompactIconify(styled) {
   const statusWords = Object.keys(CARD_STATUS_KIND).join('|');
   const buffWords = Object.keys(CARD_BUFF_KIND).join('|');
   const orbWords = Object.keys(CARD_ORB_KIND).join('|');
+  const hitWords = '\\d+|X|[一二两三四五六七八九十]+';
   const re = new RegExp(
-    `造成(\\d+|X)点伤害(\\d+|X|[一二两三四五六七八九十]+)次`
+    `造成(\\d+|X)点伤害(${hitWords})次`
+    + `|(?:造成|获得)(\\d+)点格挡(${hitWords})次`
+    + `|(?:获得|失去)(\\d+)点(${buffWords})(${hitWords})次`
+    + `|给予(?:所有敌人|敌人|该敌人|自身|另一名玩家)?(\\d+)层(${statusWords})(?:和(${statusWords}))?(${hitWords})次`
     + `|(?:造成|获得)?\\d+点(?:伤害|格挡)`
     + `|(?:给予|获得)\\d+层(?:${statusWords})(?:和(?:${statusWords}))?`
     + `|(?:失去|回复)\\d+点生命`
@@ -5409,20 +5413,52 @@ function cardCompactIconify(styled) {
     }
   };
   const emit = (kind, num, t) => { out += `\uE100${kind}${t ? `[${t}]${num}[/${t}]` : num}\uE101`; };
+  // 重复效果：图标 +「数值×次数」，两处数值各自保留原来的染色
+  const emitX = (kind, val, hits, valAt, hitsAt) => {
+    const tV = tagAt[valAt];
+    const tH = tagAt[hitsAt];
+    const vHtml = tV ? `[${tV}]${val}[/${tV}]` : val;
+    const hHtml = tH ? `[${tH}]${hits}[/${tH}]` : hits;
+    out += `\uE100${kind}${vHtml}×${hHtml}\uE101`;
+  };
   while ((m = re.exec(plain))) {
     const tok = m[0];
     if (m[1] != null) {
       // 「造成N点伤害M次」→ 攻击意图图标 + N×M（次数“一/两”等统一转成数字，保留两处数值原染色）
-      const dmg = m[1];
-      const hits = cardHitCountNum(m[2]);
-      const dmgAt = m.index + 2;
-      const hitsAt = dmgAt + dmg.length + 3; // “点伤害”共 3 字
-      const tD = tagAt[dmgAt];
-      const tH = tagAt[hitsAt];
-      const dHtml = tD ? `[${tD}]${dmg}[/${tD}]` : dmg;
-      const hHtml = tH ? `[${tH}]${hits}[/${tH}]` : hits;
       flush(last, m.index);
-      out += `\uE100D${dHtml}×${hHtml}\uE101`;
+      emitX('D', m[1], cardHitCountNum(m[2]), m.index + 2, m.index + tok.length - 1 - m[2].length);
+      last = m.index + tok.length;
+      continue;
+    }
+    if (m[3] != null) {
+      // 「获得N点格挡M次」→ 格挡图标 + N×M
+      flush(last, m.index);
+      emitX('B', m[3], cardHitCountNum(m[4]), m.index + 2, m.index + tok.length - 1 - m[4].length);
+      last = m.index + tok.length;
+      continue;
+    }
+    if (m[5] != null) {
+      // 「获得/失去N点XX M次」→ 能力图标 + N×M（如“获得8点瞄准X次”）
+      const kind = CARD_BUFF_KIND[m[6]];
+      if (kind) {
+        flush(last, m.index);
+        emitX(kind, m[5], cardHitCountNum(m[7]), m.index + 2, m.index + tok.length - 1 - m[7].length);
+        last = m.index + tok.length;
+      }
+      continue;
+    }
+    if (m[8] != null) {
+      // 「给予/获得 N层XX M次」→ 状态图标 + N×M（如“随机给予敌人3层中毒3次”）
+      const num = m[8];
+      const rawHits = m[11];
+      const layerIdx = tok.indexOf('层');
+      const valAt = m.index + layerIdx - num.length;
+      const hitsAt = m.index + tok.length - 1 - rawHits.length;
+      flush(last, m.index);
+      [m[9], m[10]].forEach((w) => {
+        const kind = w ? CARD_STATUS_KIND[w] : '';
+        if (kind) emitX(kind, num, cardHitCountNum(rawHits), valAt, hitsAt);
+      });
       last = m.index + tok.length;
       continue;
     }
