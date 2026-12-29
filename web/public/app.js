@@ -5551,18 +5551,37 @@ function cardCompactIconSrc(kind, n) {
 function cardDescHtml(styled) {
   let html = rich(cardCompactOn ? cardCompactIconify(styled) : styled);
   if (cardCompactOn) {
-    // 图标 + 数值 + 紧跟的标点作为整体不拆行（避免句号被甩到下一行行首）
-    html = html.replace(/\uE100([A-Za-z_]+)([\s\S]*?)\uE101([，。！？；：、,.!?;:）】》]?)/g, (m, kind, numHtml, punct) => {
+    // 图标 + 数值 + 紧跟的标点作为整体不拆行（避免句号被甩到下一行行首）。
+    // 标点可能被染色包在 span 内（如污染整句紫色），也要一并收进不拆行片段。
+    const out = [];
+    const markerRe = /\uE100([A-Za-z_]+)([\s\S]*?)\uE101/g;
+    let last = 0;
+    let m;
+    while ((m = markerRe.exec(html))) {
+      out.push(html.slice(last, m.index));
+      const [full, kind, numHtml] = m;
       const n = parseInt(String(numHtml).replace(/<[^>]+>/g, ''), 10) || 0;
       const src = cardCompactIconSrc(kind, n);
       const cls = kind === 'D' ? 'ci-dmg' : kind === 'B' ? 'ci-blk' : 'ci-buff';
       const ico = `<span class="card-inline-ico ${cls}"><img class="ci-ico" src="${src}" alt="" draggable="false" /><span class="ci-v">${numHtml}</span></span>`;
-      return punct ? `<span class="ci-keep">${ico}${punct}</span>` : ico;
-    });
+      let end = m.index + full.length;
+      const tailMatch = /^(?:<span[^>]*>[，。！？；：、,.!?;:）】》]+<\/span>|[，。！？；：、,.!?;:）】》]+)/.exec(html.slice(end));
+      const tail = tailMatch ? tailMatch[0] : '';
+      if (tail) {
+        end += tail.length;
+        markerRe.lastIndex = end;
+        out.push(`<span class="ci-keep">${ico}${tail}</span>`);
+      } else {
+        out.push(ico);
+      }
+      last = end;
+    }
+    out.push(html.slice(last));
+    html = out.join('');
   }
   // 内联资源小图标（能量/星标等）后紧跟的标点必须粘在一起，避免换行时把句号/逗号甩到下一行行首。
   return html.replace(
-    /((?:<img class="rich-ico"[^>]*>\s*)+)([，。！？；：、,.!?;:）】》]+)/g,
+    /((?:<img class="rich-ico"[^>]*>\s*)+)((?:<span[^>]*>[，。！？；：、,.!?;:）】》]+<\/span>|[，。！？；：、,.!?;:）】》]+))/g,
     '<span class="rich-keep">$1$2</span>'
   );
 }
