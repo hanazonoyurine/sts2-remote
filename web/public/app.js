@@ -5344,6 +5344,7 @@ function cardStyledText(card) {
 const CARD_STATUS_KIND = {
   易伤: 'vulnerable_power', 虚弱: 'weak_power', 中毒: 'poison_power', 灾厄: 'doom_power',
   无实体: 'intangible_power', 覆甲: 'plating_power', 脆弱: 'frail_power',
+  污染: 'tainted_power',
 };
 /* 「获得/失去N点XX」的增益/减益：同样取各自的能力图标（失去力量/集中没有通用下降图标，复用原图标） */
 const CARD_BUFF_KIND = {
