@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 移动端奖励主界面把「跳过」改为普通选项：剩余可领取奖励时在「搜刮！」面板内显示与其他选项一致的「跳过」按钮（触发 `skip_rewards`，无该动作时回退 `resolve_rewards`），不再显示右下角 `NProceedButton` 箭头；奖励全部领完后的「前进」箭头与桌面端表现保持不变。
+- 移动端奖励主界面把「跳过」改为普通选项：剩余可领取奖励时在「搜刮！」面板下方单独用一个面板边框显示与其他选项一致的「跳过」按钮（触发 `skip_rewards`，无该动作时回退 `resolve_rewards`），与奖励选项分成两个边框，不再显示右下角 `NProceedButton` 箭头；奖励全部领完后的「前进」箭头与桌面端表现保持不变。
 
 - 网页端补齐站点图标，使用与游戏 `SlayTheSpire2.exe` 相同的像素图标：从 exe 的 `RT_GROUP_ICON` 提取 `16/32/48/64/128/256` 多尺寸 `favicon.ico` 与内嵌 `256×256` PNG `apple-touch-icon.png`，`index.html` 增加 `<link rel="icon">` 与 `<link rel="apple-touch-icon">`；`web/exe-icon.mjs` 纯 Node 解析 PE 资源并按 `STS2_GAME_DIR`、`config.json` 的 `gameDir`、Steam 库顺序定位 exe，`server.mjs` 提供 `/favicon.ico`、`/apple-touch-icon.png` 按需提取路由，`web/tools/make_favicon.mjs` 可为静态托管生成到 `public/`（产物被 `.gitignore` 排除，不随仓库分发游戏素材）。同时消除浏览器请求 `/favicon.ico` 的 404。
 
