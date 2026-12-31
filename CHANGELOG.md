@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 顶栏数字描边按游戏原版视觉粗细调细：`-webkit-text-stroke` 由 3px 调整为 2.4px（外沿约 1.2px CSS），血量、金币、楼层保持一致。
+
 - 顶栏数字字体与药水栏底框进一步对齐游戏：按游戏 `MegaLabel.RefreshFont` / `FontControlUtils` 的语言字体替换逻辑，中文（`zhs`）下血量、金币、楼层数字改用 `Noto Sans Mono CJK SC Regular`（对应 `FontVariation` 缩放 0.95，网页 15.2px、无额外字距、常规字重），英文等未替换语言保持 Kreon Bold + 1px 字距，并修正血量上限/分隔符被强制 Regular 的问题；药水栏底框按原版 `top_bar_char_backdrop` 还原 9px 切角、外框色 `#375664`、内描边 `#0c1317` 与底色 `#141f25`，继续用多边形绘制避免快速模式缩放接缝。
 
 - 顶栏图标与文字布局对齐游戏 `top_bar.tscn`：顶栏左右内边距按 `LeftAlignedStuff` / `RightAlignedStuff` 改为左 4、右 8px；生命图标框缩为 26.5×20.4px、标签最小宽 40px，金币项按 `TopBarGold` 结构增加 15px 占位（Spacer）并改 2px 间距、图标框 27×22.5px、标签最小宽 40px，药水容器最小宽 70px；楼层与 Boss 合入同一个 `RoomIcons` 组（组间距 3px，楼层与 Boss 间不再套顶栏项 12px 间距），还原房间图标左右边距 2.5/1.5px、楼层图标 -0.8px 负边距与 -0.75px 上移、Boss 上移 1px 与右侧 2px 边距、角色头像上移 1px；生命、金币、楼层数字改用原版 Kreon Bold 字体并加 1px 字距。

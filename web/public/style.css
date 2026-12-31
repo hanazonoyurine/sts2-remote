@@ -1365,12 +1365,13 @@ button.game-proceed:focus-visible:not(:disabled) {
 .hud .item.floor .num { color: #c5dace; }
 /* 原版 TopBar HpLabel/GoldLabel/FloorNumLabel：Kreon Bold + glyph spacing 2（0.5 倍为 1px），
    font 32→16、outline 12 #192930、阴影 (5,4) alpha .12549。
-   网页数字为 16px，对应外描边半径 1.5px（2 倍写入 3px）和阴影 (2.5,2)。 */
+   网页数字为 16px，按游戏实际描边粗细取 -webkit-text-stroke 2.4px（外沿约 1.2px CSS，
+   与游戏 outline_size 12 在截图中的约 2.4px 视觉宽度一致），阴影 (2.5,2)。 */
 .hud .hpv, .hud .gold, .hud .item.floor .num {
   font-family: "StsKreon", Georgia, serif;
   font-weight: 700;
   letter-spacing: 1px;
-  -webkit-text-stroke: 3px #192930;
+  -webkit-text-stroke: 2.4px #192930;
   paint-order: stroke fill;
   text-shadow: 2.5px 2px 0 rgba(0, 0, 0, .12549);
 }
