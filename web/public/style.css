@@ -1945,31 +1945,28 @@ body.mobile-ui main:has(> .combat-hint) > :first-child { margin-top: 0; }
 .hand-card .card { width: 100%; }
 .hand-card.stacked .card { padding-bottom: 20px; }
 /* 战斗手牌高亮：青色=可打出，金色=条件加成，红色=限制/警告。
-   画在 .hand-card 外层，避免被牌面 disabled 的半透明和悬停/选中样式盖掉。
-   非原画模式（文字/图标）只用一圈静态细描边；原画模式再还原游戏 NCardHighlight 的流光呼吸描边。 */
+   非原画模式（文字/图标）直接给卡牌名称染色；原画模式还原游戏 NCardHighlight 的流光呼吸描边，
+   画在 .hand-card 外层，避免被牌面 disabled 的半透明和悬停/选中样式盖掉。 */
 .hand-card.glow-playable { --hand-glow: rgba(0, 244, 252, .98); --hand-glow-soft: rgba(0, 244, 252, .42); }
 .hand-card.glow-gold { --hand-glow: rgba(255, 200, 0, .98); --hand-glow-soft: rgba(255, 200, 0, .42); }
 .hand-card.glow-red { --hand-glow: rgba(212, 0, 84, .98); --hand-glow-soft: rgba(212, 0, 84, .45); }
-.hand-card.glow-playable::after,
-.hand-card.glow-gold::after,
-.hand-card.glow-red::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1.5px solid var(--hand-glow);
-  border-radius: 11px;
-  opacity: .9;
-  pointer-events: none;
-  z-index: 3;
-}
+body:not([data-ui-mode="original"]) .hand-card.glow-playable .card .name,
+body:not([data-ui-mode="original"]) .hand-card.glow-gold .card .name,
+body:not([data-ui-mode="original"]) .hand-card.glow-red .card .name { color: var(--hand-glow); }
+/* 红色提示常出现在不可打出的牌上；禁用态别压得太暗，保证红色牌名看得清 */
+body:not([data-ui-mode="original"]) .hand-card.glow-red .card.disabled { opacity: .7; }
 body[data-ui-mode="original"] .hand-card.glow-playable::after,
 body[data-ui-mode="original"] .hand-card.glow-gold::after,
 body[data-ui-mode="original"] .hand-card.glow-red::after {
+  content: '';
+  position: absolute;
   inset: -2px;
-  border-width: 2px;
+  border: 2px solid var(--hand-glow);
   border-radius: 12px;
   opacity: 1;
   box-shadow: 0 0 4px var(--hand-glow), 0 0 10px var(--hand-glow-soft), inset 0 0 5px var(--hand-glow-soft);
+  pointer-events: none;
+  z-index: 3;
   animation: hand-card-glow-in .5s cubic-bezier(.16, 1, .3, 1) both,
     hand-card-glow-pulse 1.8s ease-in-out .5s infinite alternate;
 }
