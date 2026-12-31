@@ -8617,9 +8617,10 @@ function renderRest() {
   const footer = canGo && !mobileProceedOption
     ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED_BUTTON', '继续前进'), disabled: busy })
     : '';
-  return `<div class="panel"><h3>${t('PROMPT', '我该做什么呢？')}</h3>
-    ${opts ? `<div class="col">${opts}</div>` : (canGo ? '' : '<div class="col"><span class="empty">没有选项</span></div>')}
-  </div>${mobileProceedPanel}${footer}`;
+  const heading = canGo ? '' : `<h3>${t('PROMPT', '我该做什么呢？')}</h3>`;
+  const body = opts ? `<div class="col">${opts}</div>` : (canGo ? '' : '<div class="col"><span class="empty">没有选项</span></div>');
+  const optionsPanel = heading || body ? `<div class="panel">${heading}${body}</div>` : '';
+  return `${optionsPanel}${mobileProceedPanel}${footer}`;
 }
 
 /* 遗物 ID → 图标文件名：默认取小写，个别遗物图标带角色后缀或特殊命名 */
