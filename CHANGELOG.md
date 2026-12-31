@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 移动端奖励主界面把「跳过」改为普通选项：剩余可领取奖励时在「搜刮！」面板内显示与其他选项一致的「跳过」按钮（触发 `skip_rewards`，无该动作时回退 `resolve_rewards`），不再显示右下角 `NProceedButton` 箭头；奖励全部领完后的「前进」箭头与桌面端表现保持不变。
+
 - 网页端补齐站点图标，使用与游戏 `SlayTheSpire2.exe` 相同的像素图标：从 exe 的 `RT_GROUP_ICON` 提取 `16/32/48/64/128/256` 多尺寸 `favicon.ico` 与内嵌 `256×256` PNG `apple-touch-icon.png`，`index.html` 增加 `<link rel="icon">` 与 `<link rel="apple-touch-icon">`；`web/exe-icon.mjs` 纯 Node 解析 PE 资源并按 `STS2_GAME_DIR`、`config.json` 的 `gameDir`、Steam 库顺序定位 exe，`server.mjs` 提供 `/favicon.ico`、`/apple-touch-icon.png` 按需提取路由，`web/tools/make_favicon.mjs` 可为静态托管生成到 `public/`（产物被 `.gitignore` 排除，不随仓库分发游戏素材）。同时消除浏览器请求 `/favicon.ico` 的 404。
 
 - 桌面端网页还原游戏原版鼠标指针：从 `ui_atlas` 接入 `cursor_default`（44×58，热点 14,5）、`cursor_tilted`（按下任意鼠标键时切换）与 `cursor_inspect`（63×62，热点 12,12）三套光标；去掉网页原有的手型/准星/禁用光标，按钮统一使用游戏箭头，遗物栏、遗物弹窗图标、百科大全条目使用查看光标；仅对 `(hover: hover) and (pointer: fine)` 的鼠标设备生效，输入框保留文本光标，移动端触摸无影响。Mod 资源配方与图标清单同步新增 `icons/cursors/*`（共 7 套光标贴图，含地图绘制用 quill/eraser）。
