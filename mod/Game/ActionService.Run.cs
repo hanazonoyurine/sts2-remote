@@ -280,6 +280,10 @@ internal static partial class ActionService
         }
 
         node.ForceClick();
+        if (request.WaitSettled == false)
+        {
+            return ActionOutcome.Pending("Map node selected; travel continues in background.");
+        }
         var stable = await WaitForResolvedScreenChangeAsync(currentScreen, TimeSpan.FromSeconds(9));
         return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }

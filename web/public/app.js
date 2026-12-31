@@ -16,6 +16,8 @@ let pendingPlayChain = Promise.resolve();
 let pendingPlayPollTimer = null;
 let endingTurn = null;       // 已提交结束回合，等待敌方行动与新回合（{ round, at }）
 let endTurnPollTimer = null;
+let mapTraveling = null;     // 已点击地图节点，等待新房间就绪（{ optIndex, row, col, label, at }）
+let mapTravelSeq = 0;
 let logs = [];
 let lastScreen = '';
 let lastStateError = '';
@@ -2542,6 +2544,11 @@ async function act(payload) {
     await endTurn(payload);
     return;
   }
+  // 地图选点：立即给出选中反馈并渐黑，轮询到新房间状态后就揭幕，不等 Mod 动作接口返回
+  if (payload && payload.action === 'choose_map_node') {
+    await chooseMapNode(payload);
+    return;
+  }
   if (busy || endingTurn) return;
   busy = true;
   document.body.style.cursor = 'progress';
@@ -3262,6 +3269,241 @@ async function quickLoad() {
         if (!quickLoadBusy && !busy) scheduleRefresh(0);
       }, () => {});
     }
+  }
+}
+
+/* ---------------- 地图选点：立即反馈 + 渐黑过渡 + 提前揭幕 ----------------
+   原版点击可选节点后会先在节点上播选中特效并渐黑，房间加载完成再淡入。
+   网页端不再等 Mod 的 choose_map_node 整个稳定返回，而是点击瞬间标记节点、显示“前往…”，
+   同时自己渐黑并轮询 /state，新房间一出现就先在黑幕下渲染，随后淡入。 */
+
+function mapTravelNodeElement(payload, sourceEl) {
+  if (sourceEl && sourceEl.closest) {
+    const fromEl = sourceEl.closest('.map-node.avail') || sourceEl.closest('.map-node');
+    if (fromEl) return fromEl;
+  }
+  const nodes = [...document.querySelectorAll('.map-panel .map-node.avail, .sheet-body .map-node.avail')];
+  return nodes.find((n) => {
+    try {
+      const p = JSON.parse(n.getAttribute('data-act') || '{}');
+      return p && p.action === 'choose_map_node' && Number(p.option_index) === Number(payload && payload.option_index);
+    } catch (e) {
+      return false;
+    }
+  }) || null;
+}
+
+function applyMapTravelFeedback(nodeEl, label) {
+  const panel = nodeEl
+    ? (nodeEl.closest('.map-panel') || nodeEl.closest('.sheet-body'))
+    : document.querySelector('.map-panel');
+  if (!panel) return;
+  panel.classList.add('is-traveling');
+  panel.setAttribute('aria-busy', 'true');
+  panel.querySelectorAll('.map-node.avail').forEach((n) => {
+    n.classList.add('travel-dim');
+    if (n === nodeEl) n.classList.add('traveling');
+  });
+  if (nodeEl && !nodeEl.querySelector('.map-travel-ring')) {
+    const ring = document.createElement('span');
+    ring.className = 'map-travel-ring';
+    ring.setAttribute('aria-hidden', 'true');
+    nodeEl.appendChild(ring);
+  }
+  let note = panel.querySelector('.map-travel-note');
+  if (!note) {
+    note = document.createElement('div');
+    note.className = 'map-travel-note';
+    note.setAttribute('role', 'status');
+    const heading = panel.querySelector('.map-panel > h3');
+    if (heading && heading.parentNode === panel) panel.insertBefore(note, heading.nextSibling);
+    else panel.insertBefore(note, panel.firstChild);
+  }
+  note.innerHTML = `<span class="map-travel-spinner" aria-hidden="true"></span><span>${esc(label ? '前往「' + label + '」…' : '前往下一层…')}</span>`;
+}
+
+function clearMapTravelFeedback() {
+  document.querySelectorAll('.is-traveling').forEach((p) => {
+    p.classList.remove('is-traveling');
+    p.removeAttribute('aria-busy');
+  });
+  document.querySelectorAll('.map-node.traveling, .map-node.travel-dim').forEach((n) => {
+    n.classList.remove('traveling', 'travel-dim');
+  });
+  document.querySelectorAll('.map-travel-ring, .map-travel-note').forEach((n) => n.remove());
+}
+
+function isMapTravelTargetReached(s, travel) {
+  if (!s || !s.run || !s.screen) return false;
+  if (s.screen === 'UNKNOWN' || s.screen === 'MAIN_MENU' || s.screen === 'PAUSE_MENU' || s.screen === 'MODAL') return false;
+  if (s.screen === 'MAP') {
+    // 新房间入口也可能是地图房（例如进入下一幕）：必须当前位置已变成目标坐标且不在旅途中
+    if (!s.map || s.map.is_traveling) return false;
+    const cur = s.map.current_node;
+    if (!cur || travel.row == null || travel.col == null) return false;
+    return Number(cur.row) === Number(travel.row) && Number(cur.col) === Number(travel.col);
+  }
+  return true;
+}
+
+function isMapTravelScreenReady(s) {
+  if (!s || !s.screen) return false;
+  switch (s.screen) {
+    case 'COMBAT': return !!s.combat;
+    case 'EVENT': return !!s.event;
+    case 'REST': return !!s.rest;
+    case 'SHOP': return !!s.shop;
+    case 'CHEST': return !!s.chest;
+    case 'REWARD': return !!s.reward;
+    case 'SELECTION':
+    case 'CARD_SELECTION': return !!s.selection;
+    case 'RELIC_SELECTION': return !!s.relic_selection;
+    default: return true;
+  }
+}
+
+async function waitForMapTravelState(travel, actionPromise, timeoutMs) {
+  const tracker = { done: false, error: null, result: null };
+  actionPromise.then(
+    (r) => { tracker.done = true; tracker.result = r; },
+    (e) => { tracker.done = true; tracker.error = e; }
+  );
+  const deadline = Date.now() + timeoutMs;
+  let lastScreen = 'MAP';
+  let lastError = '';
+  let sceneReadyAt = 0;
+  while (Date.now() < deadline) {
+    if (tracker.error) throw tracker.error;
+    try {
+      const s = await fetchCompactState();
+      lastScreen = (s && s.screen) || 'UNKNOWN';
+      if (isMapTravelTargetReached(s, travel) && isMapTravelScreenReady(s)) {
+        if (sceneReadyAt === 0) sceneReadyAt = Date.now();
+        // 与快速读档一致：战斗场景等第一张手牌发出后再揭幕，避免闪一下「手牌为空」；
+        // 其余手牌由 startReloadSync 在淡入期间补齐。若确实是 0 手牌且可操作，1.3s 后兜底放行。
+        const handCount = s.combat && Array.isArray(s.combat.hand) ? s.combat.hand.length : 0;
+        const canUse = !!(s.combat && s.combat.action_readiness && s.combat.action_readiness.can_use_combat_actions);
+        if (s.screen !== 'COMBAT' || handCount > 0 || (Date.now() - sceneReadyAt >= 1300 && canUse)
+          || Date.now() - sceneReadyAt >= 4000) {
+          return s;
+        }
+      }
+    } catch (e) {
+      lastError = e.message || String(e);
+    }
+    // 动作接口已返回完整 state 时作为兜底，防止轮询接口短暂异常导致卡在黑幕
+    if (tracker.done && tracker.result && tracker.result.state) {
+      const rs = tracker.result.state;
+      if (isMapTravelTargetReached(rs, travel) && isMapTravelScreenReady(rs)
+        && (rs.screen !== 'COMBAT' || (rs.combat && Array.isArray(rs.combat.hand) && rs.combat.hand.length > 0))) {
+        return rs;
+      }
+    }
+    await sleepMs(100);
+  }
+  throw new Error('等待前往下一层超时（当前界面 ' + lastScreen + (lastError ? '，' + lastError : '') + '）');
+}
+
+async function chooseMapNode(payload, sourceEl) {
+  if (busy || endingTurn || quickLoadBusy || mapTraveling) return;
+  if (!payload || payload.action !== 'choose_map_node') return;
+  const nodeEl = mapTravelNodeElement(payload, sourceEl);
+  const travel = {
+    optIndex: payload.option_index,
+    row: nodeEl ? Number(nodeEl.getAttribute('data-row')) : null,
+    col: nodeEl ? Number(nodeEl.getAttribute('data-col')) : null,
+    label: (nodeEl && nodeEl.getAttribute('aria-label')) || '',
+    at: Date.now(),
+  };
+  const token = ++mapTravelSeq;
+  mapTraveling = travel;
+  const syncGen = ++reloadSyncGen;
+  busy = true;
+  document.body.style.cursor = 'progress';
+  hideHoverTip();
+  // 点击瞬间先选中节点并显示“前往…”，不重建地图（避免滚动位置和呼吸动画跳动）
+  applyMapTravelFeedback(nodeEl, travel.label);
+  renderGameBar();
+
+  // 先发动作（新 Mod 收到 wait_settled:false 会点击后立即返回；旧 Mod 仍会等到稳定，但网页不再等它）
+  const reqPayload = Object.assign({ wait_settled: false }, payload);
+  const actionPromise = postAction(reqPayload);
+  let actionLogged = false;
+  actionPromise.then(
+    (r) => {
+      actionLogged = true;
+      pushLog(reqPayload.action + ' → ' + (r.status || 'ok') + (r.message ? '｜' + r.message : ''), r.status === 'completed' ? 'ok' : '');
+      if (!mapTraveling && !busy && !quickLoadBusy) scheduleRefresh(0);
+    },
+    (e) => {
+      actionLogged = true;
+      pushLog(reqPayload.action + ' 失败：' + (e.message || e), 'err');
+    }
+  );
+
+  let fadeStarted = false;
+  let fadePromise = null;
+  let loadedOk = false;
+  try {
+    const transTex = characterTransitionTexture(state);
+    let transitionImg = null;
+    if (transTex) {
+      transitionImg = await Promise.race([
+        loadTransitionImage(transTex),
+        sleepMs(120).then(() => null),
+      ]);
+    }
+    fadeStarted = true;
+    fadePromise = screenFadeToBlack(transitionImg);
+
+    const loaded = await waitForMapTravelState(travel, actionPromise, 18000);
+    if (token !== mapTravelSeq) return;
+    state = loaded;
+    cacheMap();
+    settingsOpen = false;
+    clearMapTravelFeedback();
+    mapTraveling = null;
+    // 先解除 busy 再渲染，保证新房间的选项一揭幕就可点
+    busy = false;
+    document.body.style.cursor = '';
+    pendingCard = null;
+    // 黑幕下先把新房间渲染好，避免揭幕时文字和图标再跳出来
+    render();
+    loadedOk = true;
+  } catch (e) {
+    if (!actionLogged) {
+      actionLogged = true;
+      pushLog(reqPayload.action + ' 失败：' + (e.message || e), 'err');
+    }
+    // 清掉本地反馈后按当前真实状态恢复（若游戏其实已经切走，refreshState 会直接显示新界面）
+    clearMapTravelFeedback();
+    mapTraveling = null;
+  } finally {
+    if (token === mapTravelSeq) {
+      busy = false;
+      document.body.style.cursor = '';
+      pendingCard = null;
+      if (!loadedOk) renderGameBar();
+    }
+    if (loadedOk) startReloadSync(syncGen).catch(() => {});
+    if (fadeStarted && fadePromise) {
+      try { await fadePromise; } catch (e) { /* 过场失败时仍继续收尾 */ }
+    }
+    if (!loadedOk && token === mapTravelSeq) {
+      await refreshState();
+    }
+    // 失败时恢复原地图：直接重建一次，确保 DOM 上残留的选中态被清干净
+    if (!loadedOk && token === mapTravelSeq) {
+      lastHtml = null;
+      render();
+    }
+    const keepFadeUntilReady = fadeStarted && screenFadeActive();
+    if (keepFadeUntilReady) {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (loadedOk) await waitBootImages(500);
+    }
+    if (fadeStarted) screenFadeFromBlack();
+    scheduleFallback();
   }
 }
 
@@ -9847,6 +10089,10 @@ app.addEventListener('click', (e) => {
   }
   if (payload && payload.action === 'play_card') {
     queuePlayCard(payload);
+    return;
+  }
+  if (payload && payload.action === 'choose_map_node') {
+    chooseMapNode(payload, el);
     return;
   }
   act(payload);

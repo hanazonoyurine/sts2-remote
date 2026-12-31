@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Screens.InspectScreens;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline;
 using MegaCrit.Sts2.Core.Nodes.Screens.Timeline.UnlockScreens;
@@ -501,7 +502,7 @@ internal static partial class GameStateReader
                 ["is_open"] = isOpen,
                 ["current_node"] = currentCoord.HasValue ? CoordDict(currentCoord.Value) : null,
                 ["is_travel_enabled"] = isOpen && availableNodes.Length > 0,
-                ["is_traveling"] = false,
+                ["is_traveling"] = TryRead(() => NMapScreen.Instance != null && NMapScreen.Instance.IsTraveling, false),
                 ["map_generation_count"] = TryRead(() => RunManager.Instance.MapSelectionSynchronizer.MapGenerationCount, 0),
                 ["rows"] = TryRead(() => map.GetRowCount(), 0),
                 ["cols"] = TryRead(() => map.GetColumnCount(), 0),

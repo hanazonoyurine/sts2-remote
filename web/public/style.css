@@ -1635,6 +1635,90 @@ button.danger { border-color: var(--red); color: var(--red); }
   50% { transform: translateY(-2px); }
 }
 
+/* ---------- 地图选点后的即时反馈：选中节点定住放大 + 扩散光环 + “前往…”提示 ---------- */
+.is-traveling .map-node.avail {
+  pointer-events: none;
+  cursor: default;
+}
+.map-node.avail.travel-dim:not(.traveling) {
+  animation: none;
+  opacity: .32;
+  transform: scale(.94);
+  transition: opacity .18s ease-out, transform .18s ease-out;
+}
+.map-node.avail.traveling {
+  animation: none !important;
+  opacity: 1;
+  z-index: 4;
+}
+.map-node.traveling > .node-icon {
+  transform: scale(1.45);
+  transition-duration: .12s;
+  transition-timing-function: ease-out;
+}
+.map-node.traveling > .ancient-node-icon {
+  transform: scale(1.1);
+  transition-duration: .12s;
+  transition-timing-function: ease-out;
+}
+.map-node.traveling > .node-icon.boss-big {
+  transform: scale(1.05);
+}
+.map-travel-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border: 2px solid #ffe09a;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 0 14px rgba(255, 211, 120, .85), inset 0 0 8px rgba(255, 226, 160, .55);
+  animation: map-travel-ring .58s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+.map-travel-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 22px;
+  margin: -4px 0 6px;
+  color: #f4d98b;
+  font-size: 14px;
+  line-height: 22px;
+  letter-spacing: .02em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+  animation: map-travel-note-in .16s ease-out both;
+}
+.map-travel-spinner {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 224, 154, .28);
+  border-top-color: #ffe09a;
+  border-radius: 50%;
+  animation: map-travel-spin .7s linear infinite;
+}
+@keyframes map-travel-ring {
+  0% { opacity: .95; transform: scale(.55); }
+  100% { opacity: 0; transform: scale(1.85); }
+}
+@keyframes map-travel-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes map-travel-note-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-travel-ring { animation: none; opacity: .75; transform: scale(1.15); }
+  .map-travel-spinner { animation: none; }
+  .map-travel-note { animation: none; }
+  .map-node.avail.travel-dim:not(.traveling), .map-node.traveling > .node-icon, .map-node.traveling > .ancient-node-icon { transition: none; }
+}
+
 /* ---------- 游戏富文本（[gold]/[sine]/[jitter] 这类标记的还原） ----------
    颜色取自 sts2.dll 的 StsColors；RichTextGold 遇到已升级绿色保持绿色，
    嵌套的 .rc-green 会自然覆盖外层 .rc-gold。 */

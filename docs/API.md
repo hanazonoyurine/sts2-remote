@@ -40,7 +40,7 @@
 | GET | `/save?path=<json.path>` | 读取当前 `current_run.save` 的指定路径；`path` 可重复。支持 `user://` 路径转换。 |
 | GET | `/events/stream` | SSE 事件流，见下文。 |
 
-地图对象 `map` 除 `nodes`/`available_nodes`/坐标外，还包含 `traveled_color`、`untraveled_color`、`bg_color`（当前幕 `ActModel` 的地图配色）与 `visited_path`（已走节点坐标序列），供网页端按游戏原版 `map_dot` 点阵绘制连线并区分已走/未走路径。
+地图对象 `map` 除 `nodes`/`available_nodes`/坐标外，还包含 `traveled_color`、`untraveled_color`、`bg_color`（当前幕 `ActModel` 的地图配色）与 `visited_path`（已走节点坐标序列），供网页端按游戏原版 `map_dot` 点阵绘制连线并区分已走/未走路径；`is_traveling` 对应 `NMapScreen.IsTraveling`，点击节点开始前往下一层后为 `true`，进入新房间完成前保持 `true`。
 
 `run.relics[]` 每项包含 `index`、`relic_id`、`name`、`description`、`stack`、`is_melted`、`is_used_up` 与 `status`（`normal` / `active` / `disabled`）；`status=disabled` 对应原版 `RelicStatus.Disabled`（失效遗物，如已消费过的巨口储蓄罐、已用完的带翼靴等），`is_used_up` 对应原版 `RelicModel.IsUsedUp`，网页端据此显示原版灰度压暗视觉与「这件遗物已经用完。」提示。
 
@@ -66,7 +66,7 @@ Content-Type: application/json
 | `tool` | string | 水晶球工具名（配合 `crystal_set_tool`） |
 | `mode` | string | 单人模式选择（`choose_singleplayer_mode`） |
 | `x` / `y` | int | 坐标参数（保留字段） |
-| `wait_settled` | bool | 可选，默认 `true`；`continue_run` / `quick_sl` 传 `false` 时不等待后续转场、发牌和战斗稳定判定（`continue_run` 返回 `pending`，`quick_sl` 完成读档后直接返回），由调用方自行等待状态就绪。 |
+| `wait_settled` | bool | 可选，默认 `true`；`continue_run` / `quick_sl` / `choose_map_node` 传 `false` 时不等待后续转场、发牌和战斗稳定判定（`continue_run` 与 `choose_map_node` 点击后返回 `pending`，`quick_sl` 完成读档后直接返回），由调用方自行等待状态就绪。 |
 
 成功响应 `data` 包含 `action`、`status`（`completed` 或 `pending`）、`stable`、`message`、`client_request_id` 与执行后的最新 `state`。
 
