@@ -6,6 +6,8 @@
 
 ### 修复
 
+- 修复地图滚动条滑块滚到底部时被轨道下端的小三角（`gscroll-track::after` 端帽贴图）遮住的问题：给 `.gscroll-handle` 增加 `z-index: 2`，确保滑块始终绘制在轨道端帽上方。
+
 - 修复移动端地图起点先古之民图标特别小的问题：先古图标在网格单元格的 flex 布局中会被允许收缩（`flex-shrink: 1`），内联的 102×83 尺寸被压到约 30×83，实际图案缩成很小一块；现设置 `flex: 0 0 auto`，桌面和移动端都按原图 50% 的正常尺寸显示。
 
 - 修复愚者（FOOL）战斗顶栏只显示弓、箭矢图标和旋律图标不显示的问题：Mod 的 `combat.player` 新增 `arrows`（每支箭的 `status` / `available`）与 `melody`（`wah_played` / `cho_played` / `ki_played`）字段，分别读取游戏 `PlayerCombatState.Arrows` 的 `ArrowSlot.Status` / `IsAvailable` 与 `MelodyCmd.HasMelody`；网页端既有箭矢/旋律 UI 拿到数据后恢复显示箭矢槽和已获得旋律。文本模式按设计仍不显示图标。
