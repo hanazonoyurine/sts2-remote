@@ -2,6 +2,7 @@ using System.Reflection;
 using Godot;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -107,7 +108,9 @@ internal static partial class GameStateReader
             ["powers"] = BuildCreaturePowers(me.Creature),
             ["base_orb_slots"] = TryRead(() => me.BaseOrbSlotCount, 0),
             ["orb_capacity"] = TryRead(() => meState.OrbQueue.Capacity, 0),
-            ["orbs"] = BuildOrbs(meState)
+            ["orbs"] = BuildOrbs(meState),
+            ["arrows"] = BuildFoolArrows(meState),
+            ["melody"] = BuildFoolMelody(me)
         };
 
         var readiness = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -356,6 +359,32 @@ internal static partial class GameStateReader
         return confirm != null &&
             GodotObject.IsInstanceValid(confirm) &&
             TryRead(() => confirm.IsVisibleInTree() && confirm.IsEnabled, false);
+    }
+
+    private static object[] BuildFoolArrows(PlayerCombatState state)
+    {
+        return TryRead<object[]>(() => state.Arrows
+            .Select(slot => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["status"] = slot.Status.ToString().ToLowerInvariant(),
+                ["available"] = slot.IsAvailable
+            })
+            .ToArray(), Array.Empty<object>());
+    }
+
+    private static Dictionary<string, object?> BuildFoolMelody(Player player)
+    {
+        return TryRead<Dictionary<string, object?>>(() => new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["wah_played"] = MelodyCmd.HasMelody(player, CardTag.Wah),
+            ["cho_played"] = MelodyCmd.HasMelody(player, CardTag.Cho),
+            ["ki_played"] = MelodyCmd.HasMelody(player, CardTag.Ki)
+        }, new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["wah_played"] = false,
+            ["cho_played"] = false,
+            ["ki_played"] = false
+        });
     }
 
     private static Dictionary<string, object?> BuildPlayerSummary(Player player)
