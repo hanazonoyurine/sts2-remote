@@ -127,33 +127,38 @@ internal static partial class ActionService
             });
         }
 
-        var optionId = option.OptionId ?? string.Empty;
-        var task = RunManager.Instance.RestSiteSynchronizer.ChooseLocalOption(index);
-        var entersFollowUp = optionId.Equals("SMITH", StringComparison.OrdinalIgnoreCase) ||
-                              optionId.Equals("COOK", StringComparison.OrdinalIgnoreCase);
-        var stable = await WaitForConditionAsync(
-            () => !ReferenceEquals(ActiveScreenContext.Instance.GetCurrentScreen(), currentScreen) ||
-                  (!entersFollowUp && task.IsCompleted),
-            TimeSpan.FromSeconds(10));
-        if (!task.IsCompleted)
+        var room = (NRestSiteRoom)currentScreen;
+        var button = room.GetButtonForOption(option);
+        if (button == null || !GodotObject.IsInstanceValid(button))
         {
-            ObserveBackgroundTask(task, "choose_rest_option");
-            return ActionOutcome.Pending();
-        }
-        if (task.IsFaulted)
-        {
-            throw new ApiException(409, "invalid_action", $"Rest option failed: {task.Exception?.GetBaseException().Message}", new
+            throw new ApiException(409, "invalid_action", "Rest option button is not available in the current state.", new
             {
                 action = "choose_rest_option",
                 option_index = index,
                 option_id = option.OptionId
             });
         }
-        if (task.IsCanceled)
-        {
-            throw new ApiException(409, "invalid_action", "Rest option was cancelled.", new { action = "choose_rest_option", option_index = index });
-        }
-        return task.Result || stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
+
+        // 走游戏自己的按钮释放流程（NRestSiteButton.SelectOption），不要直接调用
+        // RestSiteSynchronizer.ChooseLocalOption：后者只推进逻辑状态，不会触发
+        // NRestSiteRoom.AfterSelectingOption，隐藏选项/播放休息特效/启用继续按钮都不会发生。
+        button.ForceClick();
+        var stable = await WaitForConditionAsync(
+            () =>
+            {
+                if (!ReferenceEquals(ActiveScreenContext.Instance.GetCurrentScreen(), currentScreen))
+                {
+                    return true;
+                }
+                var nowOptions = RunManager.Instance.RestSiteSynchronizer.GetLocalOptions();
+                if (nowOptions == null || !nowOptions.Any(item => Equals(item, option)))
+                {
+                    return true;
+                }
+                return GameStateReader.IsProceedButtonUsable(room.ProceedButton);
+            },
+            TimeSpan.FromSeconds(10));
+        return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
     }
 
     private static async Task<ActionOutcome> ExecuteOpenChestAsync()

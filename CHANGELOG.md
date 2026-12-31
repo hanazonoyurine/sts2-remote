@@ -6,6 +6,8 @@
 
 ### 修复
 
+- 修复休息处选择选项后无法推进的问题：`choose_rest_option` 之前直接调用 `RestSiteSynchronizer.ChooseLocalOption`，绕过了游戏 `NRestSiteButton.SelectOption` 在成功后调用的 `NRestSiteRoom.AfterSelectingOption`，导致选项按钮未隐藏、休息特效不播放、继续按钮一直处于禁用状态且没有 `proceed` 动作；现改为通过休息选项按钮自身的 `ForceClick()` 走游戏原生流程。实测选择「休息」后动作 80ms 返回，约 1.7 秒后 `proceed` 动作出现，点击后正常进入地图。
+
 - 修复奖励「搜刮！」界面领取奖励需要等待约 6 秒的问题：领取奖励后按钮从界面移除、后面的奖励索引整体前移，Mod 仍用原 `option_index` 检查新列表同位置的按钮，把下一项可领奖励误判为“尚未生效”并空等到 6 秒超时；现改为按原按钮对象是否已从奖励列表中移除或禁用判断，实测 `claim_reward` 返回时间从 6150ms 降到 83ms / 26ms，可连续快速领取。
 
 - 修复网页端战斗出牌排队失效、打出一张牌后必须等动画结束才能继续点牌的问题：上一张牌动画播放期间 `combat.action_readiness.can_play_card` 会因 `game_action_running` 变成 `false`，此前渲染逻辑据此把剩余手牌全部禁用并移除点击入口；现仅在 `game_action_running` 且战斗仍允许排队（未暂停/未选牌/未结束回合/未禁用操作）时继续允许可打出的手牌入队，同时保留其他状态的禁用逻辑。
