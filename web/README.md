@@ -2,7 +2,7 @@
 
 本目录是 `sts2-remote` monorepo 的网页端：本地 Node 网关 + 经典界面 + 伪装界面，默认监听 `127.0.0.1:8787`，把 Mod 的 `127.0.0.1:8080` 接口包装成同源页面。
 
-完整项目说明、Mod 构建与许可证见上层 [`../README.md`](../README.md)。本目录只包含网页源码与本地网关；游戏图标、原画、本地化文本等衍生资源都在本地由 `.gitignore` 排除，首次打开默认是**文字模式**，无需游戏素材即可使用；图标和原画由运行中的 Mod 按需提取。
+完整项目说明、Mod 构建与许可证见上层 [`../README.md`](../README.md)。本目录只包含网页源码与本地网关；游戏图标、原画、本地化文本等衍生资源都在本地由 `.gitignore` 排除，首次打开默认是**图标模式**；图标和原画由运行中的 Mod 按需提取。
 
 ## 启动
 
@@ -73,7 +73,7 @@ $env:NO_OPEN=1; node server.mjs # 不自动开浏览器
 
 - **经典界面**：`public/index.html` + `app.js`，按 Mod 的 `available_actions` 渲染主菜单、选角、地图、战斗、药水、商店、事件、休息、宝箱、奖励、选牌、时间线等。
 - **伪装界面**：`public/agent.html` + `agent.js`，纯文本控制台外观、保留高亮；设置里的「伪装界面」入口可切换，伪装界面左下角可切回经典界面或隐藏游戏窗口。
-- **文字 / 图标 / 原画**：默认文字模式；图标与原画卡框优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载（图标 1015 个（含 7 套原版鼠标光标）、卡框 71 个），干净源码仓库即可显示；Mod 不可用时才回退本地 `public/assets/` 静态素材。界面字体已随仓库放在 `public/fonts/`（OFL 1.1 子集，无需本地生成）；对局内顶栏和移动端底栏背景经 `/resources/asset` 加载游戏顶栏底图（移动端上下翻转），角色头像与药水栏叠加 `top_bar_char_backdrop` 底框；未加载时保留面板底色；Spine 角色背景暂未切到 Mod 接口（`/resources/spine/manifest` 与 `/resources/spine/bundle` 已可用），缺失时忽略背景。
+- **图标 / 原画**：默认图标模式；图标与原画卡框优先走 Mod `/resources/manifest`、`/resources/asset` 按需加载（图标 1015 个（含 7 套原版鼠标光标）、卡框 71 个），干净源码仓库即可显示；Mod 不可用时才回退本地 `public/assets/` 静态素材。界面字体已随仓库放在 `public/fonts/`（OFL 1.1 子集，无需本地生成）；对局内顶栏和移动端底栏背景经 `/resources/asset` 加载游戏顶栏底图（移动端上下翻转），角色头像与药水栏叠加 `top_bar_char_backdrop` 底框；未加载时保留面板底色；Spine 角色背景暂未切到 Mod 接口（`/resources/spine/manifest` 与 `/resources/spine/bundle` 已可用），缺失时忽略背景。
 - 设置面板按钮不加提示框；出牌交互与快捷键 `Esc` / `E` 与游戏一致。
 - **对局暂停菜单**：对局内点顶栏齿轮调用 Mod `open_pause_menu`，界面还原游戏暂停菜单（85% 黑遮罩、金色「已暂停」、继续/设置/百科大全/放弃/保存并退出/快速 SL 按钮及左下返回箭头，`Esc` 可退出或返回上一级）。「设置」叠开游戏风格设置弹窗；「放弃」弹出游戏确认弹窗（`abandon_run` + `confirm_modal`/`dismiss_modal`）；「百科大全」基于 `/data/{cards,relics,potions}` 提供分类图鉴与本地搜索；「快速 SL」/「保存并退出」复用现有 `quick_sl`、`save_and_quit` 流程。
 

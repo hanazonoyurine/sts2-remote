@@ -75,7 +75,6 @@ let lastGameHtml = null;     // 控制条 DOM 去抖，避免每 350ms 重建冲
 let lastBottomHtml = null;   // 手机底栏 DOM 去抖
 let lastHudHtml = null;      // 顶栏 DOM 去抖，避免图标每 350ms 重载闪烁
 let lastRelicHtml = null;    // 遗物栏 DOM 去抖，避免图标闪烁
-let lastCombatIcons = null;  // 战斗区生命值一行的图标模式，切模式时不能复用旧节点
 let potionOpen = null;       // 正在操作的药水 { index, step: 'actions' | 'target' }
 let lastPotionHtml = null;   // 药水弹窗 DOM 去抖
 let relicOpen = null;        // 正在查看详情的遗物 { index }
@@ -1556,7 +1555,7 @@ function powerChip(x) {
   const name = esc(x.name || x.power_id);
   const amt = powerAmount(x);
   const showAmt = amt != null;
-  const ico = showIcons ? powerIcon(x.power_id) : '';
+  const ico = powerIcon(x.power_id);
   const cls = 'chip power' + (ico ? ' ico-only' : '') + (ico && !showAmt ? ' solo' : '');
   const desc = resolvePowerDescriptionText(x.description, x);
   const pid = String(x.power_id || '').toUpperCase();
@@ -2178,26 +2177,24 @@ let sheetOpen = '';        // '' | 'map' | 'deck' | 'draw' | 'discard' | 'exhaus
 let lastSheetHtml = '';
 let lastSheetMap = null;
 
-/* 界面模式：文字（零素材）/ 图标（仅图标）/ 原画（尽量使用原素材） */
+/* 界面模式：图标（默认）/ 原画（尽量使用原素材） */
 const UI_MODE_KEY = 'sts2.uiMode';
-const OLD_ICONS_KEY = 'sts2.showIcons';
-const UI_MODES = ['text', 'icons', 'original'];
+const UI_MODES = ['icons', 'original'];
 const FORCE_ICONS_QUERY = window.matchMedia('(max-width: 420px)');
 const IS_MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-// 默认文字模式：开源仓库不携带游戏衍生图标素材，新用户开箱即可用，图标/原画可在设置里切换
-let uiMode = 'text';
+// 默认图标模式；图标与原画卡框由 Mod 按需提取，旧版文字模式设置自动迁移为图标模式
+let uiMode = 'icons';
 try {
   const savedMode = localStorage.getItem(UI_MODE_KEY);
   if (UI_MODES.includes(savedMode)) uiMode = savedMode;
-  else if (localStorage.getItem(OLD_ICONS_KEY) === '0') uiMode = 'text';
+  else if (savedMode) localStorage.setItem(UI_MODE_KEY, 'icons');
 } catch (e) { /* 隐私模式忽略 */ }
 
 function mobileUiMode() { return IS_MOBILE_UA || FORCE_ICONS_QUERY.matches; }
-let showIcons = uiMode !== 'text';
 let lastMobileUi = mobileUiMode();
 document.body.dataset.uiMode = uiMode;
 
-/* 精简卡牌描述：独立开关（默认关），与三种界面模式无关。
+/* 精简卡牌描述：独立开关（默认关），与界面模式无关。
    开启后卡牌描述里的「N点伤害 / N点格挡」显示为意图图标 + 数值。 */
 const CARD_COMPACT_KEY = 'sts2.compactCard';
 let cardCompactOn = false;
@@ -2207,7 +2204,7 @@ try {
 
 /* ---------------- 原画模式：按需加载游戏原画资源 ----------------
    resources.json 和 assets/resources/ 下的原图只在「原画」模式使用；
-   图标模式 / 文字模式不发请求、不渲染任何原画节点。 */
+   图标模式不发请求、不渲染任何原画节点。 */
 let ORIGINAL_ART_FILES = null;
 let ORIGINAL_ART_PROMISE = null;
 let CARD_ART_INDEX = null;
@@ -3701,14 +3698,14 @@ function gameToolsHtml() {
   // 地图/牌组：只在加载了存档/对局后显示
   const runLoaded = !!(state && state.run);
   const runTools = runLoaded
-    ? (blitz ? '' : `<button class="ghost tool ${showIcons ? 'icononly' : ''}" data-sheet="map" ${mapReady ? '' : 'disabled'} data-tip-title="地图" aria-label="地图">${showIcons ? `<img src="${iconUrl('icons/icon_map.png')}" alt="" />` : '地图'}</button>`)
-      + `<button class="ghost tool ${showIcons ? 'icononly' : ''}" data-sheet="deck" ${deckReady ? '' : 'disabled'} data-tip-title="牌组" aria-label="牌组，${deckCount} 张">${showIcons ? `<img src="${iconUrl('icons/icon_deck.png')}" alt="" />` : '牌组'}${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
+    ? (blitz ? '' : `<button class="ghost tool" data-sheet="map" ${mapReady ? '' : 'disabled'} data-tip-title="地图" aria-label="地图"><img src="${iconUrl('icons/icon_map.png')}" alt="" /></button>`)
+      + `<button class="ghost tool" data-sheet="deck" ${deckReady ? '' : 'disabled'} data-tip-title="牌组" aria-label="牌组，${deckCount} 张"><img src="${iconUrl('icons/icon_deck.png')}" alt="" />${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
     : '';
   // 主菜单选项区已有「设置」；游戏未启动时由离线页负责启动，顶栏/底栏不再显示设置按钮。
   const hideSettingsButton = !state || state.screen === 'MAIN_MENU' || !running;
   const settingsButton = hideSettingsButton
     ? ''
-    : `<button class="ghost tool settingstool ${showIcons ? 'icononly' : ''} ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}" data-tip-title="设置">${showIcons ? `<img src="${iconUrl('icons/icon_settings.png')}" alt="设置" />` : '设置'}</button>`;
+    : `<button class="ghost tool settingstool ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}" data-tip-title="设置"><img src="${iconUrl('icons/icon_settings.png')}" alt="设置" /></button>`;
   return runTools + `<div class="settings-wrap">${settingsButton}</div>`;
 }
 
@@ -3758,7 +3755,6 @@ function renderSettingsMenu() {
   const html = `<div class="settings-panel" role="dialog" aria-modal="true" aria-label="设置">
       <button class="ghost" data-log="1">日志</button>
       <div class="modeswitch" role="group" aria-label="界面模式">
-        <button class="ghost ${uiMode === 'text' ? 'on' : ''}" data-ui-mode="text" aria-pressed="${uiMode === 'text'}">文字</button>
         <button class="ghost ${uiMode === 'icons' ? 'on' : ''}" data-ui-mode="icons" aria-pressed="${uiMode === 'icons'}">图标</button>
         <button class="ghost ${uiMode === 'original' ? 'on' : ''}" data-ui-mode="original" aria-pressed="${uiMode === 'original'}">原画</button>
       </div>
@@ -4760,7 +4756,6 @@ function renderRelicModal() {
 }
 
 function renderHud() {
-  hudEl.classList.toggle('icons', showIcons);
   if (!state) {
     if (lastHudHtml !== '') {
       lastHudHtml = '';
@@ -4772,7 +4767,7 @@ function renderHud() {
   const profileTitle = t('OPEN_PROFILE_SCREEN.title', '存档{Id}').replace('{Id}', profileId);
   const canSwitchProfile = hasAction(state, 'switch_profile');
   const profileTip = `data-tip-title="${esc(profileTitle)}" data-tip-desc="${esc(t('OPEN_PROFILE_SCREEN.description', '点击编辑'))}"`;
-  const profileInner = `<span class="profile-main">${showIcons ? `<img class="ico profile" src="${iconUrl(`icons/profile_icon_${profileId}.png`)}" alt="" />` : ''}<span class="profile-label">${esc(profileTitle)}</span></span>`;
+  const profileInner = `<span class="profile-main"><img class="ico profile" src="${iconUrl(`icons/profile_icon_${profileId}.png`)}" alt="" /><span class="profile-label">${esc(profileTitle)}</span></span>`;
   const profileItem = state.screen !== 'MAIN_MENU' ? '' : canSwitchProfile
     ? `<button type="button" class="item profilebtn" ${profileTip} data-profile-open="1" aria-label="${esc(profileTitle)}" aria-haspopup="dialog">${profileInner}</button>`
     : `<div class="item profilebtn static" ${profileTip} aria-label="${esc(profileTitle)}">${profileInner}</div>`;
@@ -4790,28 +4785,28 @@ function renderHud() {
   const max = p.max_hp != null ? p.max_hp : run.max_hp;
   const boss = bossName(run.boss_id);
   const cname = esc(run.character_name || '');
-  const cico = showIcons ? charIcon(run.character_id) : '';
+  const cico = charIcon(run.character_id);
   // 顶栏角色头像右下角的进阶徽章：普通/恐惧用火焰，快速模式（blitz）用闪电，和选角界面的进阶图标一致
   const blitzRun = isBlitzRun();
   const asc = Math.max(0, Number(run.ascension) || 0);
   const ascBlitz = blitzRun;
-  const ascIcon = asc > 0 && showIcons
+  const ascIcon = asc > 0
     ? iconUrl(ascBlitz ? 'icons/ascension_blitz.png' : 'icons/ascension_fire.png')
     : '';
   const ascBadge = ascIcon
     ? `<span class="char-asc${ascBlitz ? ' blitz' : ''}" data-tip-title="进阶 ${asc}" aria-label="进阶 ${asc}"><img src="${esc(ascIcon)}" alt="" draggable="false" /><span class="char-asc-num">${asc}</span></span>`
     : '';
-  const bico = showIcons ? bossIcon(run.boss_id) : '';
-  const bpair = showIcons ? bossHudIcon(run.boss_id) : null;
+  const bico = bossIcon(run.boss_id);
+  const bpair = bossHudIcon(run.boss_id);
   const floor = run.floor;
-  const room = showIcons ? roomIconForHud() : null;
+  const room = roomIconForHud();
   const floorTitle = room ? `${room.label} · 第${floor}层` : `第${floor}层`;
   const potionItem = mobileUiMode() ? '' : renderPotionItem();
   const roomIco = room ? `<img class="ico room" src="${esc(room.src)}" alt="${esc(room.label)}" />` : '';
   // 快速模式下顶栏由单线地图占据药水右侧的位置，不再单独显示当前房间/楼层/Boss；
   // 原版 NTopBar.Initialize 在 Blitz 下会直接隐藏 Gold 节点，顶栏也不显示金币。
-  const floorItem = blitzRun ? '' : `<div class="item floor" data-tip-title="${esc(floorTitle)}">${roomIco}${showIcons ? `<img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" />` : ''}<span class="num">${showIcons ? floor : `第${floor}层`}</span></div>`;
-  const goldItem = blitzRun ? '' : `<div class="item">${showIcons ? `<img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" />` : '<span class="mini">金币</span>'}<span class="num gold">${run.gold}</span></div>`;
+  const floorItem = blitzRun ? '' : `<div class="item floor" data-tip-title="${esc(floorTitle)}">${roomIco}<img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></div>`;
+  const goldItem = blitzRun ? '' : `<div class="item"><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
   const bossItem = (!blitzRun && boss)
     ? `<div class="item boss" data-tip-title="${esc(boss)}">${bpair
       ? `<span class="boss-ico"><img class="boss-outline" src="${esc(iconUrl(bpair.outline))}" alt="" aria-hidden="true" draggable="false" /><img class="ico boss" src="${esc(iconUrl(bpair.base))}" alt="${esc(boss)}" draggable="false" /></span>`
@@ -4819,7 +4814,7 @@ function renderHud() {
     : '';
   const html = `${profileItem}
     <div class="item char" data-tip-title="${cname}">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
-    <div class="item">${showIcons ? `<img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" />` : '<span class="mini">生命</span>'}<span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
+    <div class="item"><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
     ${goldItem}
     ${potionItem}
     ${floorItem}
@@ -4836,7 +4831,6 @@ function renderHud() {
 function setUiMode(mode) {
   if (!UI_MODES.includes(mode) || mode === uiMode) return;
   uiMode = mode;
-  showIcons = uiMode !== 'text';
   document.body.dataset.uiMode = uiMode;
   try { localStorage.setItem(UI_MODE_KEY, uiMode); } catch (e) { /* 隐私模式忽略 */ }
   if (originalArtEnabled()) ensureOriginalArt();
@@ -5063,7 +5057,7 @@ function render() {
   if (pauseActive && !pauseUnderlayState) return; // 刷新时暂停中且无底层状态：保留 sessionStorage 里的上一屏
   const uiState = (pauseActive && pauseUnderlayState) ? pauseUnderlayState : state;
   syncCharSelectBg(); // 原画模式下选角界面挂上角色 Spine 背景（其它模式/界面自动隐藏）
-  // 选角界面：仅原画模式 + 宽屏时 style.css 会切到游戏原版全屏舞台布局；图标/文字模式保持普通居中面板
+  // 选角界面：仅原画模式 + 宽屏时 style.css 会切到游戏原版全屏舞台布局；图标模式保持普通居中面板
   document.body.classList.toggle('charsel-screen', uiState.screen === 'CHARACTER_SELECT' && originalArtEnabled());
   const fn = RENDERERS[uiState.screen] || renderFallback;
   const html = fn(uiState);
@@ -5089,7 +5083,6 @@ function render() {
   try { sessionStorage.setItem(APP_CACHE_KEY, html); } catch (e) { /* 忽略 */ }
   // 刷新后光标可能还停在原位置，先压住新元素的 :hover 高亮，等鼠标真正移动再恢复
   app.classList.add('hover-reset');
-  lastCombatIcons = showIcons;
   afterRender();
   syncGameButtonEntrance(buttonScreenChanged);
 }
@@ -5271,7 +5264,7 @@ function gameBannerHtml(text, opts) {
   const o = opts || {};
   const content = o.html ? String(text == null ? '' : text) : esc(String(text == null ? '' : text));
   const tip = o.tipKeywords ? ` data-tip-keywords="${esc(o.tipKeywords)}"` : '';
-  // 非原画模式（文字/图标）不使用原版横幅贴图，直接用普通标题；原画模式保留 NCommonBanner 横幅。
+  // 非原画模式（图标）不使用原版横幅贴图，直接用普通标题；原画模式保留 NCommonBanner 横幅。
   if (!originalArtEnabled()) {
     const plainCls = ['plain-game-banner', o.className || ''].filter(Boolean).join(' ');
     return `<h3 class="${esc(plainCls)}" role="heading" aria-level="${o.level || 3}" data-plain-banner="1"${tip}>${content}</h3>`;
@@ -5458,7 +5451,7 @@ function plainGameButtonHtml(kind, opts) {
 }
 function gameBackButtonHtml(opts) {
   const o = opts || {};
-  // 非原画模式（文字/图标）不使用原版返回箭头贴图，改成普通文字按钮；暂停菜单保留原版样式。
+  // 非原画模式（图标）不使用原版返回箭头贴图，改成普通文字按钮；暂停菜单保留原版样式。
   if (!originalArtEnabled() && !o.pauseAction) return plainGameButtonHtml('back', o);
   const cls = `game-btn game-back${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
@@ -5473,7 +5466,7 @@ function gameBackButtonHtml(opts) {
 }
 function gameConfirmButtonHtml(opts) {
   const o = opts || {};
-  // 非原画模式（文字/图标）不使用原版确认箭头贴图，改成普通主按钮。
+  // 非原画模式（图标）不使用原版确认箭头贴图，改成普通主按钮。
   if (!originalArtEnabled()) return plainGameButtonHtml('confirm', o);
   const cls = `game-btn game-confirm${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
@@ -5487,7 +5480,7 @@ function gameConfirmButtonHtml(opts) {
 }
 function gameProceedButtonHtml(opts) {
   const o = opts || {};
-  // 非原画模式（文字/图标）不使用原版前进箭头贴图，改成普通选项（单独一个面板，和其他“跳过/前进”选项一致）。
+  // 非原画模式（图标）不使用原版前进箭头贴图，改成普通选项（单独一个面板，和其他“跳过/前进”选项一致）。
   if (!originalArtEnabled()) {
     const payload = typeof o.act === 'string' ? { action: o.act } : (o.act || { action: 'proceed' });
     const action = payload.action || 'proceed';
@@ -5891,7 +5884,7 @@ function cardCompactIconSrc(kind, n) {
   return iconUrl('icons/power/' + kind + '.png');
 }
 
-/* 卡牌描述 → HTML（原画 / 图标 / 文字模式共用）。开关开启时把占位标记换成意图/状态/机制图标 + 数值。 */
+/* 卡牌描述 → HTML（原画 / 图标模式共用）。开关开启时把占位标记换成意图/状态/机制图标 + 数值。 */
 function cardDescHtml(styled) {
   let html = rich(cardCompactOn ? cardCompactIconify(styled) : styled);
   if (cardCompactOn) {
@@ -6052,7 +6045,7 @@ function cardHtml(card, opts) {
   const rawCost = card.costs_x ? 'X' : card.energy_cost;
   const hideCost = rawCost === -1 || rawCost === '-1' || rawCost === undefined || rawCost === null || rawCost === '';
   const cost = rawCost;
-  const star = card.star_cost ? (showIcons ? `✦${card.star_cost}` : `辉星${card.star_cost}`) : '';
+  const star = card.star_cost ? `✦${card.star_cost}` : '';
   const cardId = String(card.card_id || card.id || '').toUpperCase();
   const artSrc = cardArtUrl(card);
   const native = originalArtEnabled() && !!ORIGINAL_ART_FILES && !!card;
@@ -6181,7 +6174,7 @@ function renderMainMenu() {
   const canSwitchProfile = hasAction(state, 'switch_profile');
   const profileRow = `<div class="option"${canSwitchProfile ? ' data-profile-open="1"' : ''}>
     <div class="opt-body">
-      ${showIcons ? `<span class="opt-icon"><img src="${iconUrl(`icons/profile_icon_${profileId}.png`)}" alt="" /></span>` : ''}
+      <span class="opt-icon"><img src="${iconUrl(`icons/profile_icon_${profileId}.png`)}" alt="" /></span>
       <div class="opt-text">
         <div class="t">${esc(profileTitle)}</div>
         ${canSwitchProfile ? `<div class="d">${esc(t('OPEN_PROFILE_SCREEN.description', '点击编辑'))}</div>` : ''}
@@ -6223,7 +6216,7 @@ function renderMainMenu() {
 }
 
 /* 单人模式子菜单：原版 NSingleplayerSubmenu 的五个大按钮（标准/每日/极速/恐惧/自定）。
-   原画模式按原版按钮结构渲染竖卡（面板底色 + 模式插画 + 头像框 + 锁）；图标/文字模式只列文字行。
+   原画模式按原版按钮结构渲染竖卡（面板底色 + 模式插画 + 头像框 + 锁）；图标模式只列文字行。
    按钮的标题/描述由 mod 接口直接从游戏按钮读出（singleplayer_menu.modes）。 */
 const SP_MODE_HUE = {
   standard: { h: 0, s: 0.8, v: 0.8 },
@@ -8499,15 +8492,15 @@ function renderCombat() {
       const type = String(i.intent_type || '').toLowerCase();
       const isAttack = type.indexOf('attack') >= 0;
       const isDefend = type.indexOf('defend') >= 0;
-      const ico = showIcons ? `<img class="intent-ico" src="${intentIcon(i)}" alt="" />` : `<span class="intent-ico-txt">${esc(intentName(i))}</span>`;
+      const ico = `<img class="intent-ico" src="${intentIcon(i)}" alt="" />`;
       const label = plain(i.label || i.total_damage || '');
-      const body = showIcons && isAttack && label
+      const body = isAttack && label
         ? `<span class="intent-dmg">${label}</span>`
         : label;
       const tipTitle = intentTitle(i);
       const tipDesc = intentDescription(i, !!(state.multiplayer));
       const tipAttrs = tipDesc ? ` tabindex="0" data-tip-title="${esc(tipTitle)}" data-tip-desc="${esc(tipDesc)}"` : '';
-      return `<span class="intent-i${showIcons && isAttack ? ' intent-atk' : ''}${isDefend ? ' intent-defend' : ''}"${tipAttrs}>${ico}${body}</span>`;
+      return `<span class="intent-i${isAttack ? ' intent-atk' : ''}${isDefend ? ' intent-defend' : ''}"${tipAttrs}>${ico}${body}</span>`;
     }).join(' ');
     const targetPayload = targetable ? {
       action: 'play_card',
@@ -8524,10 +8517,7 @@ function renderCombat() {
           <div class="intent">${intent || ''}</div>
         </div>
         <div class="enemy-bottom">
-          ${e.block ? (showIcons
-            ? `<span class="enemy-block" data-tip-title="格挡 ${e.block}"><img src="${iconUrl('icons/icon_block.png')}" alt="" /><b>${e.block}</b></span>`
-            : `<span class="enemy-block-text">格挡 ${e.block}</span>`)
-          : ''}
+          ${e.block ? `<span class="enemy-block" data-tip-title="格挡 ${e.block}"><img src="${iconUrl('icons/icon_block.png')}" alt="" /><b>${e.block}</b></span>` : ''}
           <div class="bar" data-tip-title="生命 ${e.current_hp}/${e.max_hp}"><i style="width:${pct}%"></i><span class="bar-txt">${e.current_hp}/${e.max_hp}</span></div>
           <div class="enemy-preview-slot"${preview ? '' : ' hidden'}>${preview}</div>
         </div>
@@ -8584,7 +8574,7 @@ function renderCombat() {
     if (threat.incoming != null) threatChips.push(`<span class="chip ${threat.unblocked > 0 ? 'hot' : ''}">来袭 ${threat.incoming}</span>`);
     if (threat.block_needed != null) threatChips.push(`<span class="chip">需格挡 ${threat.block_needed}</span>`);
     if (threat.hp_after != null) threatChips.push(`<span class="chip ${threat.lethal ? 'hot' : ''}">回合后 HP ${threat.hp_after}</span>`);
-    if (threat.lethal) threatChips.push(`<span class="chip hot">${showIcons ? '⚠ ' : '危险：'}直接结束会死</span>`);
+    if (threat.lethal) threatChips.push('<span class="chip hot">⚠ 直接结束会死</span>');
   }
 
   const powers = (p.powers || []).map(powerChip).join('');
@@ -8622,10 +8612,10 @@ function renderCombat() {
     <div class="panel">
       <div class="combat-top">
         <div class="stats" id="combatStats">
-          <span>${showIcons ? `<img class="ico-inline" src="${iconUrl('icons/icon_hp.png')}" alt="生命" />` : '生命'} <span class="hpall">${p.current_hp}/${p.max_hp}</span></span>
-          <span>${showIcons ? `<img class="ico-inline" src="${iconUrl('icons/icon_block.png')}" alt="格挡" />` : '格挡'} <span class="blk">${p.block || 0}</span></span>
-          <span class="energy">${showIcons ? `<img class="ico-inline" src="${energyIcon()}" alt="费用" />` : '能量'}<span class="ev">${p.energy}${p.stars ? (showIcons ? ' ✦' + p.stars : ' 辉星 ' + p.stars) : ''}</span></span>
-          ${showIcons ? combatArrowsHtml(p) : ''}
+          <span><img class="ico-inline" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /> <span class="hpall">${p.current_hp}/${p.max_hp}</span></span>
+          <span><img class="ico-inline" src="${iconUrl('icons/icon_block.png')}" alt="格挡" /> <span class="blk">${p.block || 0}</span></span>
+          <span class="energy"><img class="ico-inline" src="${energyIcon()}" alt="费用" /><span class="ev">${p.energy}${p.stars ? ' ✦' + p.stars : ''}</span></span>
+          ${combatArrowsHtml(p)}
           ${p.orbs && p.orbs.length ? `<span>充能球 <b>${p.orbs.length}</b></span>` : ''}
         </div>
         ${powers ? `<div class="chips combat-powers">${powers}</div>` : ''}
@@ -9318,7 +9308,7 @@ function shopGoodHtml(item, kind, action) {
 /* 快速模式（Blitz）商店选项图标：游戏原版 packed/blitz/entry_<snake>.png（800×800）。
    Mod 给的 entry_type 是枚举名（如 CardUpgrade），文件名是 snake_case。
    原画模式用 800×800 原图；图标模式用缩到 96px 的小图标（icons/blitz/entry_<snake>.png，
-   由 tools/make_blitz_icons.py 生成）；文字模式只用文字。 */
+   由 tools/make_blitz_icons.py 生成）。 */
 function blitzEntryIconUrl(entry) {
   const snake = String((entry && entry.entry_type) || '')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -9327,8 +9317,7 @@ function blitzEntryIconUrl(entry) {
     .replace(/[^a-z0-9_]/g, '');
   if (!snake) return '';
   if (originalArtEnabled()) return artResourceUrl(`images/packed/blitz/entry_${snake}`) || iconUrl(`blitz/entry_${snake}`);
-  if (showIcons) return iconUrl(`blitz/entry_${snake}`);
-  return '';
+  return iconUrl(`blitz/entry_${snake}`);
 }
 
 function shopBlitzEntryHtml(entry) {
@@ -9902,7 +9891,7 @@ function renderSheet() {
   syncOverlayStack();
 }
 
-/* 文字/图标模式的牌组/牌堆/手牌列表：所有卡等高（描述固定三行），宽度在文字放得下的前提下尽量收窄。
+/* 图标模式的牌组/牌堆/手牌列表：所有卡等高（描述固定三行），宽度在文字放得下的前提下尽量收窄。
    纯 CSS 无法反推宽度，所以渲染后量一次：
    1) 描述区 CSS min-height 固定三行；单行自然宽下量得的三行高度作为统一高度；
    2) 每张卡在 [标题行最小宽, 单行自然宽] 上二分，找到仍不超过三行高度的最窄宽度。 */

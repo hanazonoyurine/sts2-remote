@@ -292,17 +292,15 @@ body {
 /* 设置：日志、图标开关、启动/关闭游戏都收进这个二级菜单 */
 .gamebar .settings-wrap { position: relative; display: inline-flex; }
 .gamebar .settingstool.on { border-color: var(--accent); color: var(--accent); }
-/* 图标模式下地图/牌组/设置直接用游戏原图，不套按钮外框；按钮本身按游戏 80×80 的 0.5 倍固定 40×40 居中 */
-.gamebar .tool.icononly { border: 0; background: transparent; padding: 0; width: 40px; height: 40px; justify-content: center; flex: 0 0 auto; }
-.gamebar .tool.icononly img { height: var(--tool-icon-h); }
-.gamebar .tool.icononly:hover:not(:disabled) { border-color: transparent; background: transparent; }
-.gamebar .tool.icononly:hover:not(:disabled),
-.gamebar .tool.icononly:focus-visible { z-index: 2; }
-.gamebar .tool.icononly:hover:not(:disabled) img,
-.gamebar .tool.icononly:focus-visible img { transform: scale(1.25); }
+/* 地图/牌组/设置直接用游戏原图，不套按钮外框；按钮本身按游戏 80×80 的 0.5 倍固定 40×40 居中 */
+.gamebar .tool { border: 0; background: transparent; padding: 0; width: 40px; height: 40px; justify-content: center; flex: 0 0 auto; }
+.gamebar .tool:hover:not(:disabled) { border-color: transparent; background: transparent; }
+.gamebar .tool:hover:not(:disabled),
+.gamebar .tool:focus-visible { z-index: 2; }
+.gamebar .tool:hover:not(:disabled) img,
+.gamebar .tool:focus-visible img { transform: scale(1.25); }
 /* 牌组按钮右下角的卡牌数量 */
 .gamebar .tool[data-sheet="deck"] { position: relative; }
-.gamebar .tool:not(.icononly)[data-sheet="deck"] { padding-right: 18px; }
 .gamebar .deck-count {
   position: absolute; right: 2px; bottom: 0;
   padding: 0;
@@ -315,7 +313,7 @@ body {
   text-shadow: 2px 1.5px 0 rgba(0, 0, 0, .12549);
   pointer-events: none;
 }
-.gamebar .settingstool.icononly.on { border-color: transparent; color: inherit; }
+.gamebar .settingstool.on { border-color: transparent; color: inherit; }
 /* ---------- 快速模式（Blitz）顶栏单线地图 ----------
    游戏内 BlitzMapPoint 根节点 40×40、中心间距 70px；普通节点 Icon 的 TextureRect 为 80×80，
    但 AtlasTexture 的有效贴图含裁边 margin 后是 128×128，只按 80/128=0.625 绘制可见 region，
@@ -502,9 +500,9 @@ body.mobile-ui .blitzmap { height: 40px; }
 .settings-menu button.primary { background: transparent; color: var(--game-cream); }
 .settings-menu button.danger { background: transparent; color: #ff9a8f; }
 .settings-menu button.danger:hover:not(:disabled) { color: var(--game-gold); }
-/* 界面模式三联按钮：文字 / 图标 / 原画 */
+/* 界面模式二联按钮：图标 / 原画 */
 .settings-menu .modeswitch {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
   border: 0; border-radius: 0; overflow: visible;
   background: transparent;
 }
@@ -1213,7 +1211,7 @@ button.game-proceed:focus-visible:not(:disabled) {
 }
 
 .hud { display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-start; gap: 6px 12px; font-size: 16px; font-weight: 400; margin-left: 0; }
-.hud .item { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.hud .item { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 /* 存档位图标：顶栏最左侧，点击切换到下一个存档位（主菜单可用时） */
 .hud .profilebtn {
   align-items: center; gap: 6px;
@@ -1233,8 +1231,6 @@ button.game-proceed:focus-visible:not(:disabled) {
   border-radius: 4px;
 }
 .hud .profilebtn .profile-label { color: var(--text); white-space: nowrap; }
-/* 图标模式统一按垂直中心排，避免头像/Boss 被基线拉低 */
-.hud.icons .item { align-items: center; }
 .hud .num { font-weight: 400; font-variant-numeric: tabular-nums; }
 .hud .hp { color: var(--game-red); }
 /* 当前/上限血量是同一个数，中间不留 item 间距 */
@@ -1312,7 +1308,6 @@ button.game-proceed:focus-visible:not(:disabled) {
   paint-order: stroke fill;
   text-shadow: 2.5px 2px 0 rgba(0, 0, 0, .12549);
 }
-.hud .mini { color: var(--dim); font-size: 12.5px; }
 /* 顶栏角色头像右下角的进阶徽章：火焰（普通/恐惧）或闪电（快速模式）图标 + 等级数字，样式同选角界面的 .asc-badge */
 /* PortraitContainer 在游戏里占 88×80（含左右 margin8、上下 margin4/8），0.5 倍为 44×40；
    头像 54×54→27×27 居中，AscensionIcon 42×42→21×21，相对头像框 left17/top10.5（即 right:-11/bottom:-4.5） */
@@ -1369,7 +1364,7 @@ button.game-proceed:focus-visible:not(:disabled) {
 }
 /* 战斗面板内联数值图标：红心 / 盾 / 费用球 */
 .ico-inline { height: 16px; width: auto; object-fit: contain; vertical-align: -3px; margin-right: 2px; }
-/* 本阶段 Boss：顶栏里单独一项，文字模式显示紫色名字 */
+/* 本阶段 Boss：顶栏里单独一项，无图标时显示紫色名字 */
 .hud .item.boss .num { color: var(--purple); }
 
 /* ---------- 主区 ---------- */
@@ -1854,7 +1849,6 @@ html[lang="en"] .ri { font-style: italic; }
   text-shadow: 0 1px 2px #000, 0 0 3px #000;
   pointer-events: none;
 }
-.enemy-block-text { color: var(--dim); font-size: 12px; }
 .enemy .intent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--red); font-size: 12px; line-height: 18px; margin-top: 0; }
 .enemy .intent-i { display: inline-flex; align-items: center; gap: 3px; position: relative; min-height: 22px; }
 .enemy .intent-i.intent-atk { min-width: 22px; justify-content: center; gap: 0; }
@@ -1875,7 +1869,6 @@ html[lang="en"] .ri { font-style: italic; }
   text-shadow: 0 1px 2px #000, 0 0 3px #000;
   pointer-events: none;
 }
-.enemy .intent-ico-txt { font-size: 12px; }
 /* 敌人身上的 buff：跟在意图下面，多个自动换行 */
 .enemy-chips { margin-top: 4px; gap: 5px; }
 .enemy-chips .chip { font-size: 11px; }
@@ -1998,7 +1991,7 @@ body.mobile-ui main:has(> .combat-hint) > :first-child { margin-top: 0; }
 .hand-card .card { width: 100%; }
 .hand-card.stacked .card { padding-bottom: 20px; }
 /* 战斗手牌高亮：青色=可打出，金色=条件加成，红色=限制/警告。
-   非原画模式（文字/图标）直接给卡牌名称染色；原画模式还原游戏 NCardHighlight 的流光呼吸描边，
+   非原画模式（图标）直接给卡牌名称染色；原画模式还原游戏 NCardHighlight 的流光呼吸描边，
    画在 .hand-card 外层，避免被牌面 disabled 的半透明和悬停/选中样式盖掉。 */
 .hand-card.glow-playable { --hand-glow: rgba(0, 244, 252, .98); --hand-glow-soft: rgba(0, 244, 252, .42); }
 .hand-card.glow-gold { --hand-glow: rgba(255, 200, 0, .98); --hand-glow-soft: rgba(255, 200, 0, .42); }
@@ -2678,7 +2671,7 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
   text-shadow: 0 1px 2px #000, 0 0 2px #000;
   pointer-events: none;
 }
-/* 文字/图标模式：牌组/牌堆列表等高 + 宽度随描述长度自适应（宽高由 layoutFlowCards 量出，--fh 为统一高度） */
+/* 图标模式：牌组/牌堆列表等高 + 宽度随描述长度自适应（宽高由 layoutFlowCards 量出，--fh 为统一高度） */
 .flow-cards { align-items: flex-start; align-content: flex-start; }
 .sheet-deck.flow-cards > .card { flex: 0 0 auto; height: var(--fh, auto); }
 .pile-grid.flow-cards { display: flex; flex-wrap: wrap; }
@@ -2876,11 +2869,8 @@ body.mobile-ui main:has(> .game-proceed) > :first-child {
   .brand .meta { display: none; }
   /* 屏幕名让位给角色、血量/金币/Boss/层数，角色头像/名字保留 */
   .hud .screen-name { display: none; }
-  /* 手机文字模式省掉“生命/金币”标签，用红/金颜色区分 */
-  .hud .mini { display: none; }
   /* 药水和工具已经移到底栏，顶栏不用再挤，间距和字号放开 */
   .hud { gap: 12px; font-size: 17px; }
-  .hud.icons { font-size: 17px; }
   .hud .item { gap: 5px; }
   /* 手机控制条收紧 */
   .gamebar { padding: 0; gap: 1px; }
@@ -2942,10 +2932,8 @@ body.mobile-ui .top .gamebar { display: none; }
 .bottombar .item.potions { display: flex; align-items: center; gap: 1px; }
 .bottombar .potion-slot { width: 30px; height: 30px; }
 .bottombar .bottom-tools { display: flex; align-items: center; justify-content: center; flex: 1 1 0; gap: 4px; min-width: 0; }
-.bottombar.gamebar .tool { padding: 2px 3px; }
-.bottombar.gamebar .tool.icononly { width: 40px; height: 36px; padding: 2px; }
+.bottombar.gamebar .tool { width: 40px; height: 36px; padding: 2px; }
 .bottombar.gamebar .tool img { height: var(--tool-icon-h); }
-.bottombar.gamebar .tool.icononly img { height: var(--tool-icon-h); }
 
 
 
@@ -3822,7 +3810,7 @@ body.charbg-on #app .asc-panel { background: rgba(0, 0, 0, .40); }
   body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.locked:hover .char-portrait {
     filter: saturate(.2) brightness(.8);
   }
-  /* 文字/图标模式：选中用 CSS 金边近似（原版金框贴图只在原画模式加载） */
+  /* 图标模式：选中用 CSS 金边近似（原版金框贴图只在原画模式加载） */
   body.charsel-screen[data-ui-mode="original"] .char-select-screen .option.char-option.selected .char-tile {
     outline: calc(3 * var(--u)) solid rgba(240, 180, 41, .85);
     outline-offset: calc(1 * var(--u));
