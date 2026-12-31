@@ -184,7 +184,8 @@ body {
   flex-wrap: nowrap;
   gap: 8px;
   min-height: 40px;
-  padding: 0 14px;
+  /* 对齐 NTopBar：LeftAlignedStuff offset_left=8→4px，RightAlignedStuff offset_right=-16→8px */
+  padding: 0 8px 0 4px;
   transform-origin: left top;
 }
 
@@ -1235,19 +1236,26 @@ button.game-proceed:focus-visible:not(:disabled) {
 .hud .profilebtn .profile-label { color: var(--text); white-space: nowrap; }
 .hud .num { font-weight: 400; font-variant-numeric: tabular-nums; }
 .hud .hp { color: var(--game-red); }
-/* 当前/上限血量是同一个数，中间不留 item 间距 */
-.hud .hpv { display: inline-flex; align-items: baseline; }
+/* 当前/上限血量是同一个数，中间不留 item 间距；HpLabel 最小宽 80→40px，文本左对齐 */
+.hud .hpv { display: inline-flex; align-items: baseline; flex: 0 0 auto; min-width: 40px; }
 .hud .gold { color: var(--game-gold); }
+/* TopBarGold：HBox 默认 separation=4→2px；Spacer 30→15px、GoldIcon 最小 54×80→27×40、GoldLabel 最小 80×80→40×40 */
+.hud .item.gold-item { gap: 2px; }
+.hud .item.gold-item::before { content: ""; display: block; flex: 0 0 15px; width: 15px; height: 1px; }
+.hud .item.gold-item .ico.gold { flex: 0 0 auto; width: 27px; height: 22.5px; object-fit: contain; }
+.hud .item.gold-item .num.gold { flex: 0 0 auto; min-width: 40px; }
 /* 顶栏图标统一按游戏 1920×1080 设计尺寸的 0.5 倍显示（与 32→16px 数字、药水槽 60→30px 同一比例）。
    HpIcon 框 53×80、AtlasTexture 有效 100×80 再 KeepAspectCentered → 可见区 49.3×40.8，网页贴图已裁成
    93×77 的可见 region，因此直接给高度 20.4px；金 48.6×45→22.5px；层数 45.3×42.5→21.25px。 */
 .hud .ico { height: 20.4px; width: auto; object-fit: contain; position: relative; top: 0; }
-.hud .ico.floor { height: 21.25px; width: auto; transform: none; transform-origin: center; }
+/* 对齐场景节点尺寸：HpIcon 最小 53×80（26.5×40 CSS，KeepAspectCentered），HpLabel 最小 80×80（40×40 CSS，左对齐） */
+.hud .ico.hp { width: 26.5px; height: 20.4px; flex: 0 0 auto; object-fit: contain; }
+.hud .ico.floor { height: 21.25px; width: auto; margin-left: -0.8px; top: -0.75px; transform: none; transform-origin: center; }
 /* TopBarPortrait 是 54×54 的 KeepAspectCentered 框，0.5 倍为 27×27 */
 .hud .ico.char { width: 27px; height: 27px; object-fit: contain; transform: none; margin-right: 0; }
 .hud .ico.gold { height: 22.5px; width: auto; transform: none; margin-right: 0; }
 /* 当前房间/Boss 图标：游戏里是 44×44 的 KeepAspectCentered 框，0.5 倍为 22×22 */
-.hud .ico.room { width: 22px; height: 22px; object-fit: contain; transform: none; transform-origin: center; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
+.hud .ico.room { width: 22px; height: 22px; object-fit: contain; transform: none; transform-origin: center; top: -1px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
 .hud .ico.boss { width: 22px; height: 22px; object-fit: contain; transform: none; }
 /* 顶栏 Boss 图标双层：Icon 在上，Outline 在其后（show_behind_parent），modulate = Color(0,0,0,0.176471) */
 .hud .boss-ico {
@@ -1315,6 +1323,8 @@ button.game-proceed:focus-visible:not(:disabled) {
   align-items: center;
   gap: 1px;
   height: 34px;
+  /* PotionContainer custom_minimum_size=(140,80)→最小宽 70px，槽位少时也保持游戏底框最小宽度 */
+  min-width: 70px;
   padding: 0 9.5px 0 9px;
   flex: 0 0 auto;
   isolation: isolate;
@@ -1345,10 +1355,21 @@ button.game-proceed:focus-visible:not(:disabled) {
 /* 血量整体红色、不加粗（含 /上限） */
 .hud .hpv, .hud .hpv span { color: var(--game-red); font-weight: 400; }
 .hud .item.floor .floor-part { display: inline-flex; align-items: center; gap: inherit; }
+/* RoomIcons 组（RoomIconResizer / FloorIcon / BossIcon）：组内 separation 6→3px。
+   RoomIconResizer 边距 left5/right3（2.5/1.5px）+ 22px 图标 = 26px；
+   FloorIconPositioner 负边距让图标视觉中心落在组内 +39.5px，文字起点落在 +54px；
+   BossIcon margin_right 4→2px、margin_top -4→-2px 使图标上移 1px。 */
+.hud .item.roomicons { gap: 3px; }
+.hud .item.roomicons > .item.boss { position: relative; top: -1px; flex: 0 0 auto; margin-right: 2px; }
+.hud .item.floor > .ico.room { margin-left: 2.5px; margin-right: 1.5px; }
 .hud .item.floor .num { color: #c5dace; }
-/* 原版 TopBar HpLabel/GoldLabel/FloorNumLabel：font 32、outline 12 #192930、阴影 (5,4) alpha .12549。
-   网页这组数字统一为 16px（0.5 倍），对应外描边半径 1.5px（2 倍写入 3px）和阴影 (2.5,2)。 */
+/* 原版 TopBar HpLabel/GoldLabel/FloorNumLabel：Kreon Bold + glyph spacing 2（0.5 倍为 1px），
+   font 32→16、outline 12 #192930、阴影 (5,4) alpha .12549。
+   网页数字为 16px，对应外描边半径 1.5px（2 倍写入 3px）和阴影 (2.5,2)。 */
 .hud .hpv, .hud .gold, .hud .item.floor .num {
+  font-family: "StsKreon", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 1px;
   -webkit-text-stroke: 3px #192930;
   paint-order: stroke fill;
   text-shadow: 2.5px 2px 0 rgba(0, 0, 0, .12549);
@@ -1364,6 +1385,8 @@ button.game-proceed:focus-visible:not(:disabled) {
 .hud .item.char .char-avatar {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 27px; height: 27px; flex: 0 0 auto;
+  /* PortraitContainer margin_top=4→2px、bottom=8→4px，头像在 34px 高底框内居中，比整行中心高 1px */
+  transform: translateY(-1px);
   isolation: isolate;
 }
 /* 角色头像底框：游戏 PortraitContainer 内 72×68 的 top_bar_char_backdrop，0.5 倍为 36×34，居中垫在 27×27 头像后面 */

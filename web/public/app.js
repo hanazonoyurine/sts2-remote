@@ -5037,7 +5037,8 @@ function renderHud() {
   // 原版 NTopBar.Initialize 在 Blitz 下会直接隐藏 Gold 节点，顶栏也不显示金币。
   // 房间图标与楼层在游戏里是两个独立的悬停控件（NTopBarRoomIcon / NTopBarFloorIcon），提示框各自独立。
   const floorItem = blitzRun ? '' : `<div class="item floor">${roomIco}<span class="floor-part"${floorTip}${topbarTipAttrs('left')}><img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></span></div>`;
-  const goldItem = blitzRun ? '' : `<div class="item"${staticGameTipAttrs('MONEY_POUCH')}${topbarTipAttrs('left')}><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
+  // 金币项按游戏 TopBarGold 结构：Spacer(30→15px) + GoldIcon(容器 54→27px、KeepAspectCentered) + GoldLabel(最小宽 80→40px)，间隔 4→2px
+  const goldItem = blitzRun ? '' : `<div class="item gold-item"${staticGameTipAttrs('MONEY_POUCH')}${topbarTipAttrs('left')}><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
   const showBoss = !blitzRun && bossTop && bossTop.visible;
   const secHtml = (showBoss && secBase)
     ? `<span class="boss-second" aria-hidden="true">${secOutline
@@ -5052,13 +5053,17 @@ function renderHud() {
   const bossItem = showBoss
     ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}" data-tip-static="1"${topbarTipAttrs('left', 48)}>${bossInner}</div>`
     : '';
+  // 游戏 RoomIcons HBox：RoomIconResizer、FloorIcon、BossIcon 同组，组内 separation 6→3px；
+  // 当前房间/楼层/Boss 不再是三个独立顶栏项，楼层与 Boss 之间不再套 12px 顶栏项间距。
+  const roomIconsHtml = (!blitzRun && (floorItem || bossItem))
+    ? `<div class="item roomicons">${floorItem}${bossItem}</div>`
+    : '';
   const html = `${profileItem}
     <div class="item char" data-tip-title="${esc(charTitle)}"${charTip.desc ? ` data-tip-desc="${esc(charTip.desc)}"` : ''} data-tip-static="1"${topbarTipAttrs('left', 46)}>${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
     <div class="item"${staticGameTipAttrs('HIT_POINTS')}${topbarTipAttrs('left')}><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
     ${goldItem}
     ${potionItem}
-    ${floorItem}
-    ${bossItem}
+    ${roomIconsHtml}
   `;
   if (html !== lastHudHtml) {
     lastHudHtml = html;
