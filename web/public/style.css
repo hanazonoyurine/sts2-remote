@@ -4240,6 +4240,14 @@ body.charsel-screen[data-ui-mode="original"] .char-select-screen .asc-arrow:focu
   gap: 4px 10px;
 }
 .selection-head .game-banner { margin-bottom: 4px; }
+/* 非原画模式用普通标题替代横幅：沿用 .panel h3 的标题样式，在横排头部里去掉上下外边距 */
+.selection-head > .plain-game-banner,
+.bundle-select-head > .plain-game-banner,
+.hand-select-head > .plain-game-banner { margin: 0; flex: 0 1 auto; }
+/* 非原画模式用普通按钮替代原版返回/确认箭头后，角色选择页脚不再向面板外伸出 */
+body:not([data-ui-mode="original"]) .char-actions { margin: 12px 0 0; }
+body:not([data-ui-mode="original"]) .potionmodal-body > .plain-game-btn { width: 100%; margin-top: 10px; }
+body:not([data-ui-mode="original"]) .upgrademodal-actions .plain-game-btn { min-width: 92px; }
 .bundle-select-head {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
   gap: 6px 10px;

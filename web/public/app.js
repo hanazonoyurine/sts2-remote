@@ -5039,8 +5039,13 @@ const gameBannerStates = new WeakMap();
 function gameBannerHtml(text, opts) {
   const o = opts || {};
   const content = o.html ? String(text == null ? '' : text) : esc(String(text == null ? '' : text));
-  const cls = ['game-banner', o.className || ''].filter(Boolean).join(' ');
   const tip = o.tipKeywords ? ` data-tip-keywords="${esc(o.tipKeywords)}"` : '';
+  // 非原画模式（文字/图标）不使用原版横幅贴图，直接用普通标题；原画模式保留 NCommonBanner 横幅。
+  if (!originalArtEnabled()) {
+    const plainCls = ['plain-game-banner', o.className || ''].filter(Boolean).join(' ');
+    return `<h3 class="${esc(plainCls)}" role="heading" aria-level="${o.level || 3}" data-plain-banner="1"${tip}>${content}</h3>`;
+  }
+  const cls = ['game-banner', o.className || ''].filter(Boolean).join(' ');
   return `<div class="${cls}" role="heading" aria-level="${o.level || 3}" data-game-banner="1">
     <div class="game-banner-inner">
       <img class="game-banner-bg" src="${GAME_BANNER_URL}" alt="" draggable="false" decoding="async" />
@@ -5208,8 +5213,22 @@ function has(a) { return hasAction(state, a); }
      disabled    禁用
      className   追加类名（如 pause-back 定位类）
      pulse       仅前进键：是否开启描边呼吸（默认 true，商人房间 false） */
+function plainGameButtonHtml(kind, opts) {
+  const o = opts || {};
+  const label = o.label || (kind === 'confirm' ? '确认' : '返回');
+  const cls = ['plain-game-btn', kind === 'confirm' ? 'primary' : '', o.className || ''].filter(Boolean).join(' ');
+  let attrs = '';
+  if (o.act) {
+    const payload = typeof o.act === 'string' ? { action: o.act } : o.act;
+    attrs += ` data-act='${esc(JSON.stringify(payload))}'`;
+  }
+  if (o.attrs) attrs += ` ${o.attrs}`;
+  return `<button type="button" class="${esc(cls)}"${attrs}${o.disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+}
 function gameBackButtonHtml(opts) {
   const o = opts || {};
+  // 非原画模式（文字/图标）不使用原版返回箭头贴图，改成普通文字按钮；暂停菜单保留原版样式。
+  if (!originalArtEnabled() && !o.pauseAction) return plainGameButtonHtml('back', o);
   const cls = `game-btn game-back${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
   if (o.pauseAction) attrs += ` data-pause-action="${esc(o.pauseAction)}"`;
@@ -5223,6 +5242,8 @@ function gameBackButtonHtml(opts) {
 }
 function gameConfirmButtonHtml(opts) {
   const o = opts || {};
+  // 非原画模式（文字/图标）不使用原版确认箭头贴图，改成普通主按钮。
+  if (!originalArtEnabled()) return plainGameButtonHtml('confirm', o);
   const cls = `game-btn game-confirm${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
   if (o.act) {
@@ -5235,6 +5256,12 @@ function gameConfirmButtonHtml(opts) {
 }
 function gameProceedButtonHtml(opts) {
   const o = opts || {};
+  // 非原画模式（文字/图标）不使用原版前进箭头贴图，改成普通选项（单独一个面板，和其他“跳过/前进”选项一致）。
+  if (!originalArtEnabled()) {
+    const payload = typeof o.act === 'string' ? { action: o.act } : (o.act || { action: 'proceed' });
+    const action = payload.action || 'proceed';
+    return `<div class="panel proceed-option-panel" data-proceed-option="1"><div class="col">${optionBtn(action, o.label || '继续', { payload, disabled: o.disabled })}</div></div>`;
+  }
   const cls = `game-btn game-proceed${o.pulse === false ? '' : ' is-pulsing'}${o.className ? ` ${o.className}` : ''}`;
   let attrs = '';
   if (o.act) {
