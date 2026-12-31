@@ -18,7 +18,7 @@
     }
     #bootSplash.hide { opacity: 0; pointer-events: none; }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261231-seamfix2" />
+  <link rel="stylesheet" href="./style.css?v=20261231-doubleboss1" />
 </head>
 <body>
   <!-- 角色选择界面背景：游戏原版选角 Spine 动画（仅原画模式，由 app.js 按需显示） -->
@@ -72,6 +72,14 @@
 
   <div class="hovertip" id="hoverTip" hidden></div>
   <div class="hovertip-extra" id="hoverTipExtra" hidden></div>
+  <!-- 顶栏双 Boss 第二头像着色：还原原版 boss_map_point_placeholder.gdshader（sRGB 灰度混合 tint） -->
+  <svg class="boss-tint-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="bossSecondTint" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
+        <feColorMatrix id="bossSecondTintMatrix" type="matrix" color-interpolation-filters="sRGB" values="0.08970 0.17610 0.03420 0 0.70000 0.08970 0.17610 0.03420 0 0.70000 0.08970 0.17610 0.03420 0 0.70000 0 0 0 0.75 0" />
+      </filter>
+    </defs>
+  </svg>
 
   <div class="logmodal" id="logModal" hidden>
     <div class="logmodal-panel game-dialog" role="dialog" aria-modal="true" aria-label="日志">
@@ -83,6 +91,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261231-powerdesc1"></script>
+  <script src="./app.js?v=20261231-doubleboss1"></script>
 </body>
 </html>

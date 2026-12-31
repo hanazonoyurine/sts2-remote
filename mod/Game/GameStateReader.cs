@@ -191,12 +191,37 @@ internal static partial class GameStateReader
             ["base_orb_slots"] = TryRead(() => player.BaseOrbSlotCount, 0),
             ["act_id"] = TryRead(() => runState.CurrentActIndex.ToString(), null),
             ["boss_id"] = TryRead(() => runState.Act?.BossEncounter?.Id.Entry, null),
+            ["second_boss_id"] = TryRead(() => runState.Act?.SecondBossEncounter?.Id.Entry, null),
+            ["boss_ids"] = BuildBossIds(runState),
             ["deck"] = BuildDeck(player),
             ["relics"] = BuildRelics(player),
             ["players"] = BuildPlayers(runState, player),
             ["potions"] = BuildPotions(player, screenContext, combatState),
             ["piles"] = null
         };
+    }
+
+    private static string[] BuildBossIds(RunState runState)
+    {
+        try
+        {
+            var ids = new List<string>();
+            var first = runState.Act?.BossEncounter?.Id.Entry;
+            if (!string.IsNullOrEmpty(first))
+            {
+                ids.Add(first);
+            }
+            var second = runState.Act?.SecondBossEncounter?.Id.Entry;
+            if (!string.IsNullOrEmpty(second) && !string.Equals(second, first, StringComparison.OrdinalIgnoreCase))
+            {
+                ids.Add(second);
+            }
+            return ids.ToArray();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
     }
 
     private static object[] BuildDeck(Player player)

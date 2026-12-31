@@ -1254,6 +1254,8 @@ button.game-proceed:focus-visible:not(:disabled) {
   width: 22px;
   height: 22px;
   flex: 0 0 auto;
+  isolation: isolate;
+  overflow: visible;
 }
 .hud .boss-ico .ico.boss,
 .hud .boss-ico .boss-outline {
@@ -1270,7 +1272,35 @@ button.game-proceed:focus-visible:not(:disabled) {
   z-index: 0;
   pointer-events: none;
 }
-.hud .boss-ico .ico.boss { z-index: 1; }
+.hud .boss-ico .ico.boss { z-index: 2; }
+/* 双 Boss 第二头像：原版 44×44 Icon 子节点 SecondBossIcon，Position=(30,22)（0.5 倍为 +15,+11），
+   show_behind_parent 置于主头像下层；贴图 85×85 KeepAspectCentered，着色器按地图已走/未走颜色染成剪影、alpha×0.75。
+   原版节点内还有同着色器的 Outline 子节点叠画一层，这里保留同样两层以得到一致的合成透明度。 */
+.hud .boss-ico .boss-second {
+  position: absolute;
+  left: 15px;
+  top: 11px;
+  width: 22px;
+  height: 22px;
+  z-index: 1;
+  pointer-events: none;
+}
+.hud .boss-ico .boss-second img {
+  position: absolute;
+  inset: 0;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: block;
+  filter: url(#bossSecondTint);
+}
+.boss-tint-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 /* 药水栏位：桌面在顶栏，手机在底栏；槽位 60×60→30×30，药水本体在槽内缩放 0.9→27×27，空槽 52×52→26×26 */
 /* 药水栏底框：原版 top_bar_char_backdrop 九宫格 32px，0.5 倍即 16px；
    形状是简单切角深色面板。原先用 border-image 切片，快速模式顶栏整体 scale() 缩放时

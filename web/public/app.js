@@ -1334,6 +1334,100 @@ function bossHudIcon(id) {
   return { base, outline: base.replace(/\.png$/, '_outline.png') };
 }
 
+/* Boss 遭遇战中文名：优先用游戏本地化 encounters 表，未加载时退回内置表 */
+function encounterBossTitle(id) {
+  if (!id) return '';
+  const base = String(id).replace(/^ENCOUNTER\./i, '');
+  return ENCOUNTER_LOCALE[base + '.title'] || bossName(id) || base;
+}
+
+/* 本幕 Boss 列表：进阶 10 第三幕有第二 Boss，Mod 以 boss_ids=[第一, 第二] 提供；
+   兼容只有 boss_id / 只有 second_boss_id 的状态。 */
+function runBossIds(run) {
+  if (!run) return [];
+  const out = [];
+  const push = (id) => {
+    if (!id) return;
+    const s = String(id);
+    if (!out.some((x) => x.toUpperCase() === s.toUpperCase())) out.push(s);
+  };
+  if (Array.isArray(run.boss_ids)) run.boss_ids.forEach(push);
+  push(run.boss_id);
+  push(run.second_boss_id);
+  return out;
+}
+
+/* 原版 second_boss_icon.tscn 使用 boss_map_point_placeholder.gdshader：
+   out.rgb = mix(tint, gray * tint, 0.3)（gray=0.299R+0.587G+0.114B），alpha=原alpha*0.75。
+   用 SVG feColorMatrix 精确还原（sRGB 空间线性矩阵）。 */
+function bossSecondTintMatrix(color) {
+  const m = String(color || '').trim().match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  const tint = m ? [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255] : [1, 1, 1];
+  const lr = 0.299, lg = 0.587, lb = 0.114;
+  const rows = [
+    [0.3 * lr * tint[0], 0.3 * lg * tint[0], 0.3 * lb * tint[0], 0, 0.7 * tint[0]],
+    [0.3 * lr * tint[1], 0.3 * lg * tint[1], 0.3 * lb * tint[1], 0, 0.7 * tint[1]],
+    [0.3 * lr * tint[2], 0.3 * lg * tint[2], 0.3 * lb * tint[2], 0, 0.7 * tint[2]],
+    [0, 0, 0, 0.75, 0],
+  ];
+  return rows.map((row) => row.map((v) => v.toFixed(5)).join(' ')).join(' ');
+}
+
+function applyBossSecondTint(color) {
+  const node = document.getElementById('bossSecondTintMatrix');
+  if (!node) return;
+  const values = bossSecondTintMatrix(color);
+  if (node.getAttribute('values') !== values) node.setAttribute('values', values);
+}
+
+function sameMapCoord(a, b) {
+  return !!(a && b && Number(a.row) === Number(b.row) && Number(a.col) === Number(b.col));
+}
+
+function bossTopBarState(run) {
+  const ids = runBossIds(run);
+  if (!ids.length) return null;
+  const map = (state && state.map) || {};
+  const current = map.current_node || currentRoomNode();
+  const firstName = encounterBossTitle(ids[0]);
+  const secondId = ids[1] || '';
+  const secondName = secondId ? encounterBossTitle(secondId) : '';
+  // NTopBarBossIcon.ShouldOnlyShowSecondBossIcon：双 Boss 且当前地图点正是第一 Boss 节点时，只显示第二 Boss 图标
+  const onlySecond = !!(secondId && map.second_boss_node && sameMapCoord(current, map.boss_node));
+  const inBossRoom = currentRoomType() === 'Boss';
+  // 原版 OnRoomEntered：Boss 房间隐藏顶栏 Boss 图标（首 Boss 节点例外，见上），胜利房也隐藏
+  const visible = !inBossRoom || onlySecond;
+  const shownId = onlySecond ? secondId : ids[0];
+  const shownName = onlySecond ? secondName : firstName;
+  const hasOverlay = !!secondId && !onlySecond;
+  const atBossEnd = sameMapCoord(current, map.boss_node) || sameMapCoord(current, map.second_boss_node);
+  const tint = atBossEnd ? (map.traveled_color || '#28231D') : (map.untraveled_color || '#877256');
+  let title = shownName;
+  let desc = t('BOSS.description', '在这个阶段的终点，你将和[gold]{BossName}[/gold]战斗。')
+    .replace(/\{BossName\}/g, shownName);
+  if (hasOverlay) {
+    title = t('DOUBLE_BOSS.title', '{BossName1} & {BossName2}')
+      .replace(/\{BossName1\}/g, firstName)
+      .replace(/\{BossName2\}/g, secondName);
+    desc = t('DOUBLE_BOSS.description', '在这个阶段的终点，将会和[gold]{BossName1}[/gold]与[gold]{BossName2}[/gold]战斗。')
+      .replace(/\{BossName1\}/g, firstName)
+      .replace(/\{BossName2\}/g, secondName);
+  }
+  return {
+    ids,
+    shownId,
+    shownName,
+    secondId: hasOverlay ? secondId : '',
+    secondName: hasOverlay ? secondName : '',
+    onlySecond,
+    visible,
+    hasOverlay,
+    tint,
+    title,
+    desc,
+  };
+}
+
 /* 地图 Boss 节点大图标：普通 Boss 来自游戏 *_boss_icon.png，
    三幕主 Boss（女王/仪式兽/饥饿巨兽）来自其地图 Spine 动画渲染的静态帧。 */
 const BOSS_NODE_ICON = {};
@@ -1341,8 +1435,10 @@ const BOSS_NODE_ICON = {};
   'queen', 'soul_fysh', 'test_subject', 'the_insatiable', 'the_kin', 'vantom', 'waterfall_giant']
   .forEach((k) => { BOSS_NODE_ICON[k.toUpperCase() + '_BOSS'] = 'icons/boss_node_' + k + '.png'; });
 
-function bossNodeIconSrc() {
-  const key = String((state && state.run && state.run.boss_id) || '').toUpperCase();
+function bossNodeIconSrc(n) {
+  const ids = runBossIds(state && state.run);
+  const id = n && n.is_second_boss && ids[1] ? ids[1] : (ids[0] || '');
+  const key = String(id || '').toUpperCase();
   const path = BOSS_NODE_ICON[key];
   return path ? iconUrl(path) : bossIconSrc();
 }
@@ -4240,7 +4336,10 @@ function roomIconForHud() {
     }
   }
   if (type === 'Boss') {
-    const b = bossIcon(state && state.run && state.run.boss_id);
+    const ids = runBossIds(state && state.run);
+    const cur = currentRoomNode();
+    const bid = cur && cur.is_second_boss && ids[1] ? ids[1] : (ids[0] || '');
+    const b = bossIcon(bid);
     if (b) return { src: b, label: roomLabel('Boss', true) || 'Boss' };
   }
   let it = null;
@@ -4804,7 +4903,7 @@ function renderHud() {
   const p = (state.combat && state.combat.player) || run;
   const hp = p.current_hp != null ? p.current_hp : run.current_hp;
   const max = p.max_hp != null ? p.max_hp : run.max_hp;
-  const boss = bossName(run.boss_id);
+  const bossTop = bossTopBarState(run);
   const cname = esc(run.character_name || '');
   const cico = charIcon(run.character_id);
   // 顶栏角色头像右下角的进阶徽章：普通/恐惧用火焰，快速模式（blitz）用闪电，和选角界面的进阶图标一致
@@ -4817,8 +4916,11 @@ function renderHud() {
   const ascBadge = ascIcon
     ? `<span class="char-asc${ascBlitz ? ' blitz' : ''}" data-tip-title="进阶 ${asc}" aria-label="进阶 ${asc}"><img src="${esc(ascIcon)}" alt="" draggable="false" /><span class="char-asc-num">${asc}</span></span>`
     : '';
-  const bico = bossIcon(run.boss_id);
-  const bpair = bossHudIcon(run.boss_id);
+  const bico = bossTop ? bossIcon(bossTop.shownId) : '';
+  const bpair = bossTop ? bossHudIcon(bossTop.shownId) : null;
+  const secPair = bossTop && bossTop.hasOverlay ? bossHudIcon(bossTop.secondId) : null;
+  const secBase = secPair ? secPair.base : (bossTop && bossTop.hasOverlay ? bossIcon(bossTop.secondId) : '');
+  const secOutline = secPair ? secPair.outline : '';
   const floor = run.floor;
   const room = roomIconForHud();
   const floorTitle = room ? `${room.label} · 第${floor}层` : `第${floor}层`;
@@ -4828,10 +4930,19 @@ function renderHud() {
   // 原版 NTopBar.Initialize 在 Blitz 下会直接隐藏 Gold 节点，顶栏也不显示金币。
   const floorItem = blitzRun ? '' : `<div class="item floor" data-tip-title="${esc(floorTitle)}">${roomIco}<img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></div>`;
   const goldItem = blitzRun ? '' : `<div class="item"><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
-  const bossItem = (!blitzRun && boss)
-    ? `<div class="item boss" data-tip-title="${esc(boss)}">${bpair
-      ? `<span class="boss-ico"><img class="boss-outline" src="${esc(iconUrl(bpair.outline))}" alt="" aria-hidden="true" draggable="false" /><img class="ico boss" src="${esc(iconUrl(bpair.base))}" alt="${esc(boss)}" draggable="false" /></span>`
-      : bico ? `<img class="ico boss" src="${bico}" alt="${esc(boss)}" />` : `<span class="num">${esc(boss)}</span>`}</div>`
+  const showBoss = !blitzRun && bossTop && bossTop.visible;
+  const secHtml = (showBoss && secBase)
+    ? `<span class="boss-second" aria-hidden="true">${secOutline
+      ? `<img class="boss-second-outline" src="${esc(iconUrl(secOutline))}" alt="" draggable="false" />`
+      : ''}<img class="boss-second-icon" src="${esc(iconUrl(secBase))}" alt="" draggable="false" /></span>`
+    : '';
+  if (secHtml) applyBossSecondTint(bossTop.tint);
+  const mainBossHtml = bpair
+    ? `<img class="boss-outline" src="${esc(iconUrl(bpair.outline))}" alt="" aria-hidden="true" draggable="false" /><img class="ico boss" src="${esc(iconUrl(bpair.base))}" alt="${esc(bossTop.shownName)}" draggable="false" />`
+    : bico ? `<img class="ico boss" src="${bico}" alt="${esc(bossTop.shownName)}" draggable="false" />` : `<span class="num">${esc(bossTop.shownName)}</span>`;
+  const bossInner = (secHtml || bpair) ? `<span class="boss-ico">${mainBossHtml}${secHtml}</span>` : mainBossHtml;
+  const bossItem = showBoss
+    ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}">${bossInner}</div>`
     : '';
   const html = `${profileItem}
     <div class="item char" data-tip-title="${cname}">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
@@ -7325,7 +7436,7 @@ function mapHistoryType(node) {
   return typeof entry === 'string' ? entry : entry.room_type || null;
 }
 
-function nodeIcon(type, resolved) {
+function nodeIcon(type, resolved, n) {
   if (type === 'Ancient') {
     if (!ancientIconSrc) return '·';
     const outline = ancientOutlineSrc || (ancientIconFile ? iconUrl(ancientIconFile.replace(/\.png$/i, '_outline.png')) : '');
@@ -7334,13 +7445,16 @@ function nodeIcon(type, resolved) {
     const h = sz[1] / 2;
     return `<span class="ancient-node-icon" role="img" aria-label="先古之民" style="width:${w}px;height:${h}px;--ancient-halo:${ancientHaloColor};--ancient-ink:${ancientInkColor};--ancient-mask:url('${ancientIconSrc}');--ancient-outline-mask:url('${outline}')"><i class="ancient-halo"></i><i class="ancient-ink"></i></span>`;
   }
+  const alt = type === 'Unknown' && resolved ? roomLabel(resolved, true) : roomLabel(type, true);
+  if (type === 'Boss') {
+    const src = bossNodeIconSrc(n);
+    return `<img class="node-icon boss boss-big" src="${src}" alt="${esc(alt)}" draggable="false" />`;
+  }
   let it = type === 'Unknown' && resolved ? UNKNOWN_ROOM_ICON[resolved] : null;
   if (!it) it = NODE_ICON[type];
   if (!it) return '·';
-  const src = type === 'Boss' ? bossNodeIconSrc() : iconUrl(it.src);
-  const cls = type === 'Unknown' && !resolved ? 'node-icon unknown'
-    : (type === 'Boss' ? 'node-icon boss boss-big' : 'node-icon');
-  const alt = type === 'Unknown' && resolved ? roomLabel(resolved, true) : roomLabel(type, true);
+  const src = iconUrl(it.src);
+  const cls = type === 'Unknown' && !resolved ? 'node-icon unknown' : 'node-icon';
   return `<img class="${cls}" src="${src}" alt="${esc(alt)}" draggable="false" />`;
 }
 
@@ -7760,7 +7874,7 @@ function mapBoard(map, interactive) {
     if (n.is_current) cls.push('here');
     if (isAvail) cls.push('avail');
     const resolved = n.visited || n.is_current ? mapHistoryType(n) : null;
-    const glyph = nodeIcon(n.node_type, resolved);
+    const glyph = nodeIcon(n.node_type, resolved, n);
     /* 游戏里只有普通节点在走过之后画手绘圈；先古和 Boss 节点不画。 */
     const ring = n.visited && n.node_type !== 'Ancient' && n.node_type !== 'Boss'
       ? '<span class="map-visited-ring" aria-hidden="true"></span>' : '';
