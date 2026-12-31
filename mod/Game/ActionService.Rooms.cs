@@ -280,7 +280,9 @@ internal static partial class ActionService
                     return true;
                 }
                 var nowButtons = GameStateReader.GetRewardButtonsPublic(rewardsScreen);
-                return index >= nowButtons.Count || !nowButtons[index].IsEnabled;
+                // 领取后按钮会从界面移除，后面的按钮索引整体前移；不能用原 index 去检查新列表中
+                // 同位置的按钮，否则会把下一项可领奖励当成“仍在等待”而空等到 6 秒超时。
+                return !nowButtons.Any(item => ReferenceEquals(item, button)) || !button.IsEnabled;
             },
             TimeSpan.FromSeconds(6));
         return stable ? ActionOutcome.Completed() : ActionOutcome.Pending();
