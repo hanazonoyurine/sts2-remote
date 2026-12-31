@@ -79,8 +79,17 @@ internal static partial class ActionService
         string actionName,
         string? requestId)
     {
-        var outcome = await DispatchAsync(actionName, request).ConfigureAwait(false);
-        var state = GameStateReader.BuildState(false);
+        // 这里必须保留 Godot 同步上下文：DispatchAsync 内部有异步等待（如结束回合的 600ms、
+        // 转场/发牌等待），若使用 ConfigureAwait(false)，后续 BuildState 会落到 ThreadPool。
+        // 状态构建里会遍历卡牌并调用 LocManager.SmartFormat / 卡牌预览与节点读取，
+        // 这些对象不是线程安全的，和游戏主线程并发会导致 SmartFormat 状态损坏，
+        // 进而在敌人回合清手牌等 UI 更新时抛异常并终止战斗回合循环。
+        var outcome = await DispatchAsync(actionName, request);
+        // 双保险：即使以后某个动作内部意外脱离了主线程，状态构建也强制回到游戏主线程执行。
+        var state = await GameThread.RunAsync(
+            () => GameStateReader.BuildState(false),
+            TimeSpan.FromSeconds(5),
+            "build-state");
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["action"] = actionName,

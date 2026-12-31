@@ -25,6 +25,7 @@
 
 ### 修复
 
+- 修复点击结束回合后游戏卡住、回合循环终止的问题：Mod 的异步动作处理在 `DispatchAsync` 之后使用了 `ConfigureAwait(false)`，导致动作返回时在 `ThreadPool` 上执行 `GameStateReader.BuildState(false)`，与游戏主线程并发调用非线程安全的 `LocManager.SmartFormat` 和卡牌预览，造成本地化格式化器状态损坏、敌人回合清手牌时抛出 `ArgumentOutOfRangeException` 并终止战斗回合循环；现保留 Godot 同步上下文，并通过 `GameThread.RunAsync` 强制在主线程构建动作返回的状态。
 - 优化战斗结束回合的即时反馈与敌方行动期间的状态刷新：网页端点击「结束回合」后立即进入本地「敌方行动中」状态（按钮禁用并改为「敌方行动中…」、手牌区淡化并禁用点击、显示状态提示，移动端提示位于敌人区上方），该状态不占用全局 `busy`，敌方行动期间仍持续通过 SSE 和短轮询刷新 `/state`，可实时看到血量、格挡、意图等变化，直到 `state.turn` 变化进入新回合或离开战斗后自动恢复；Mod `end_turn` 在确认结束回合操作已被游戏接收（玩家动作已禁用/本地已准备结束/回合已切换）后即返回 `pending`（`Turn ending.`），不再等待 `RoundNumber` 变化和整段敌方动画及战斗稳定判定，避免长时间占用 `ActionService` 动作锁。
 - 修复精简卡牌描述中染色标点仍然单独换行的问题：当句号位于染色范围（如「获得3层污染。」整句紫色）时，标点被 `<span class="rc-purple">` 包裹，原先的防拆行正则只识别紧跟图标的裸标点，导致「图标 + 数值」留在上一行而句号独占一行（手牌变窄时「防御」即触发）；现 `cardDescHtml` 把裸标点和染色 span 内的标点统一收进 `.ci-keep`，`rich-ico` 的 `.rich-keep` 也同步支持染色标点。
 - 修复普通卡牌描述中单个标点独占一行的问题：卡牌文字里内嵌的能量/星标等 `rich-ico` 小图标后紧跟标点时，普通视图（`.card .text-in`）原先未做防拆行处理，图标排到行尾后句号会被挤到下一行；现统一在 `cardDescHtml` 把「连续内联资源图标 + 紧随标点」包进 `.rich-keep`（`white-space: nowrap`），精简/非精简与原画模式共用同一逻辑，并移除原画模式重复的 `.nc-keep` 包裹。
