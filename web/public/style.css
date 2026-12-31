@@ -1273,13 +1273,15 @@ button.game-proceed:focus-visible:not(:disabled) {
   pointer-events: none;
 }
 .hud .boss-ico .ico.boss { z-index: 2; }
-/* 双 Boss 第二头像：原版 44×44 Icon 子节点 SecondBossIcon，Position=(30,22)（0.5 倍为 +15,+11），
-   show_behind_parent 置于主头像下层；贴图 85×85 KeepAspectCentered，着色器按地图已走/未走颜色染成剪影、alpha×0.75。
+/* 双 Boss 第二头像：原版 second_boss_icon.tscn 根节点 44×44，被 AddChild 到主图标 Icon 内并设 Position=(30,22)。
+   注意主图标 Icon 在 BossIcon 这个 80 高的水平容器里被纵向拉高到 44×84，纹理 KeepAspectCentered 后实际只占中间 44×44
+   （顶部距 Icon 20）；第二头像从 Icon 顶部 +22 开始，因此相对主头像框只向右 30、向下 2 游戏像素（网页 0.5 倍为 +15,+1），
+   并不是向下 22。show_behind_parent 置于主头像下层；贴图 85×85 KeepAspectCentered，着色器按地图已走/未走颜色染成剪影、alpha×0.75。
    原版节点内还有同着色器的 Outline 子节点叠画一层，这里保留同样两层以得到一致的合成透明度。 */
 .hud .boss-ico .boss-second {
   position: absolute;
   left: 15px;
-  top: 11px;
+  top: 1px;
   width: 22px;
   height: 22px;
   z-index: 1;

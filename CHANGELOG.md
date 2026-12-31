@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 还原进阶 10 第三幕双 Boss 的顶栏显示：Mod 的 `run` 状态新增 `second_boss_id`（本幕第二 Boss 遭遇战 ID）与 `boss_ids`（本幕 Boss 顺序列表）；网页端按游戏 `NTopBarBossIcon` 实现：双 Boss 时主头像显示第一 Boss，第二 Boss 以原版相同的偏移（44×44 图标框向右下偏移 30,22，网页按 0.5 倍即 +15,+11）叠在右下方并位于主头像下层，按原版 `boss_map_point_placeholder` 着色器把第二头像染成当前幕已走/未走地图颜色的半透明灰度剪影；悬停或点按显示 `DOUBLE_BOSS` 组合提示（如「实验体 & 永世沙漏」及「在这个阶段的终点，将会和……战斗。」）。到达第一 Boss 节点后改为只显示第二 Boss 的完整彩色头像与单 Boss 提示；Boss 房间内顶栏图标隐藏，第二 Boss 房的房间图标改用第二 Boss 头像，地图上的两个 Boss 节点也分别显示对应 Boss 图标。
+- 还原进阶 10 第三幕双 Boss 的顶栏显示：Mod 的 `run` 状态新增 `second_boss_id`（本幕第二 Boss 遭遇战 ID）与 `boss_ids`（本幕 Boss 顺序列表）；网页端按游戏 `NTopBarBossIcon` 实现：双 Boss 时主头像显示第一 Boss，第二 Boss 按原版 `second_boss_icon.tscn` 叠加并位于主头像下层（主图标 `Icon` 在容器中被纵向拉高为 44×84、纹理居中占 44×44，第二头像在其内部 `Position=(30,22)`，因此相对主头像框向右 30、向下 2 游戏像素，网页按 0.5 倍为 +15,+1），按原版 `boss_map_point_placeholder` 着色器把第二头像染成当前幕已走/未走地图颜色的半透明灰度剪影；悬停或点按显示 `DOUBLE_BOSS` 组合提示（如「实验体 & 永世沙漏」及「在这个阶段的终点，将会和……战斗。」）。到达第一 Boss 节点后改为只显示第二 Boss 的完整彩色头像与单 Boss 提示；Boss 房间内顶栏图标隐藏，第二 Boss 房的房间图标改用第二 Boss 头像，地图上的两个 Boss 节点也分别显示对应 Boss 图标。
 
 ### 修复
 
