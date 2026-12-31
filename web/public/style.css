@@ -1425,7 +1425,8 @@ body[data-lang="zhs"] .hud .item.floor .num {
 .hud .char-asc-num {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  transform: translateY(3px);
+  /* 火焰徽章内数字相对原版略偏右下：按游戏截图像素对齐左移 1px、上移 0.5px */
+  transform: translate(-1px, 2.5px);
   font-size: 10px; line-height: 1; font-weight: 400;
   color: #fff6e2;
   /* 原版 NTopBar.ApplyAscensionIconConfig：普通单人 AscensionIconConfig 的 FontOutlineColor 为 #593400
