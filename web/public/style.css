@@ -1428,9 +1428,10 @@ body[data-lang="zhs"] .hud .item.floor .num {
   transform: translateY(3px);
   font-size: 10px; line-height: 1; font-weight: 400;
   color: #fff6e2;
-  /* 原版 TopBar AscensionLabel：outline_size=12 @ 20px，外描边半径 3px；网页 10px 字号取 0.5 倍。
+  /* 原版 NTopBar.ApplyAscensionIconConfig：普通单人 AscensionIconConfig 的 FontOutlineColor 为 #593400
+     （覆盖场景默认 #872918）；AscensionLabel outline_size=12 与顶栏主数字相同，按实测取 2.4px。
      用连续外扩描边而不是方向阴影，否则小字号会出现错位的多个数字。 */
-  -webkit-text-stroke: 3px #872918;
+  -webkit-text-stroke: 2.4px #593400;
   paint-order: stroke fill;
   text-shadow: 2.5px 2px 0 rgba(0, 0, 0, .12549);
 }
@@ -1438,11 +1439,13 @@ body[data-lang="zhs"] .hud .item.floor .num {
 .hud .char-asc.blitz .char-asc-num {
   transform: none;
   font-size: 9.5px;
-  -webkit-text-stroke-width: 2.85px;
-  /* 原版 BlitzIconConfig：FontColor #7fff00，FontOutlineColor #054f22 */
+  /* BlitzIconConfig：FontColor #7fff00，FontOutlineColor #054f22，描边粗细沿用同 outline_size=12 的 2.4px */
   color: #7fff00;
+  -webkit-text-stroke-width: 2.4px;
   -webkit-text-stroke-color: #054f22;
 }
+/* MegaLabel 中文替换 Noto Sans Mono CJK SC（FontVariation 0.95）：20×0.95×0.5 = 9.5px */
+body[data-lang="zhs"] .hud .char-asc-num { font-size: 9.5px; }
 /* 战斗面板内联数值图标：红心 / 盾 / 费用球 */
 .ico-inline { height: 16px; width: auto; object-fit: contain; vertical-align: -3px; margin-right: 2px; }
 /* 本阶段 Boss：顶栏里单独一项，无图标时显示紫色名字 */

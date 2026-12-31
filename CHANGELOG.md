@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 顶栏数字描边按游戏原版视觉粗细调细：`-webkit-text-stroke` 由 3px 调整为 2.4px（外沿约 1.2px CSS），血量、金币、楼层保持一致。
+- 顶栏数字描边按游戏原版视觉粗细调细：`-webkit-text-stroke` 由 3px 调整为 2.4px（外沿约 1.2px CSS），血量、金币、楼层保持一致。头像右下角进阶数字同步对齐游戏运行时配置：普通单人描边改用 `NTopBar.ApplyAscensionIconConfig` 的 `AscensionIconConfig.FontOutlineColor` `#593400`（覆盖场景默认 `#872918`），同时由 3px 收细为 2.4px；Blitz 闪电徽章描边色保持 `#054f22`、宽度也改为 2.4px；中文下按 `MegaLabel` 的 Noto Sans Mono CJK SC 0.95 缩放将字号由 10px 调为 9.5px。
 
 - 顶栏数字字体与药水栏底框进一步对齐游戏：按游戏 `MegaLabel.RefreshFont` / `FontControlUtils` 的语言字体替换逻辑，中文（`zhs`）下血量、金币、楼层数字改用 `Noto Sans Mono CJK SC Regular`（对应 `FontVariation` 缩放 0.95，网页 15.2px、无额外字距、常规字重），英文等未替换语言保持 Kreon Bold + 1px 字距，并修正血量上限/分隔符被强制 Regular 的问题；药水栏底框按原版 `top_bar_char_backdrop` 还原 9px 切角、外框色 `#375664`、内描边 `#0c1317` 与底色 `#141f25`，继续用多边形绘制避免快速模式缩放接缝。
 
