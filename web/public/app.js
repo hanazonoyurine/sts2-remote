@@ -3274,7 +3274,7 @@ async function quickLoad() {
 
 /* ---------------- 地图选点：立即反馈 + 渐黑过渡 + 提前揭幕 ----------------
    原版点击可选节点后会先在节点上播选中特效并渐黑，房间加载完成再淡入。
-   网页端不再等 Mod 的 choose_map_node 整个稳定返回，而是点击瞬间标记节点、显示“前往…”，
+   网页端不再等 Mod 的 choose_map_node 整个稳定返回，而是点击瞬间标记节点、显示选中反馈，
    同时自己渐黑并轮询 /state，新房间一出现就先在黑幕下渲染，随后淡入。 */
 
 function mapTravelNodeElement(payload, sourceEl) {
@@ -3293,7 +3293,7 @@ function mapTravelNodeElement(payload, sourceEl) {
   }) || null;
 }
 
-function applyMapTravelFeedback(nodeEl, label) {
+function applyMapTravelFeedback(nodeEl) {
   const panel = nodeEl
     ? (nodeEl.closest('.map-panel') || nodeEl.closest('.sheet-body'))
     : document.querySelector('.map-panel');
@@ -3310,16 +3310,6 @@ function applyMapTravelFeedback(nodeEl, label) {
     ring.setAttribute('aria-hidden', 'true');
     nodeEl.appendChild(ring);
   }
-  let note = panel.querySelector('.map-travel-note');
-  if (!note) {
-    note = document.createElement('div');
-    note.className = 'map-travel-note';
-    note.setAttribute('role', 'status');
-    const heading = panel.querySelector('.map-panel > h3');
-    if (heading && heading.parentNode === panel) panel.insertBefore(note, heading.nextSibling);
-    else panel.insertBefore(note, panel.firstChild);
-  }
-  note.innerHTML = `<span class="map-travel-spinner" aria-hidden="true"></span><span>${esc(label ? '前往「' + label + '」…' : '前往下一层…')}</span>`;
 }
 
 function clearMapTravelFeedback() {
@@ -3330,7 +3320,7 @@ function clearMapTravelFeedback() {
   document.querySelectorAll('.map-node.traveling, .map-node.travel-dim').forEach((n) => {
     n.classList.remove('traveling', 'travel-dim');
   });
-  document.querySelectorAll('.map-travel-ring, .map-travel-note').forEach((n) => n.remove());
+  document.querySelectorAll('.map-travel-ring').forEach((n) => n.remove());
 }
 
 function isMapTravelTargetReached(s, travel) {
@@ -3412,7 +3402,6 @@ async function chooseMapNode(payload, sourceEl) {
     optIndex: payload.option_index,
     row: nodeEl ? Number(nodeEl.getAttribute('data-row')) : null,
     col: nodeEl ? Number(nodeEl.getAttribute('data-col')) : null,
-    label: (nodeEl && nodeEl.getAttribute('aria-label')) || '',
     at: Date.now(),
   };
   const token = ++mapTravelSeq;
@@ -3421,8 +3410,8 @@ async function chooseMapNode(payload, sourceEl) {
   busy = true;
   document.body.style.cursor = 'progress';
   hideHoverTip();
-  // 点击瞬间先选中节点并显示“前往…”，不重建地图（避免滚动位置和呼吸动画跳动）
-  applyMapTravelFeedback(nodeEl, travel.label);
+  // 点击瞬间先选中节点并显示反馈，不重建地图（避免滚动位置和呼吸动画跳动）
+  applyMapTravelFeedback(nodeEl);
   renderGameBar();
 
   // 先发动作（新 Mod 收到 wait_settled:false 会点击后立即返回；旧 Mod 仍会等到稳定，但网页不再等它）

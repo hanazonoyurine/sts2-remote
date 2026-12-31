@@ -8,7 +8,7 @@
 
 - 修复愚者（FOOL）战斗顶栏只显示弓、箭矢图标和旋律图标不显示的问题：Mod 的 `combat.player` 新增 `arrows`（每支箭的 `status` / `available`）与 `melody`（`wah_played` / `cho_played` / `ki_played`）字段，分别读取游戏 `PlayerCombatState.Arrows` 的 `ArrowSlot.Status` / `IsAvailable` 与 `MelodyCmd.HasMelody`；网页端既有箭矢/旋律 UI 拿到数据后恢复显示箭矢槽和已获得旋律。文本模式按设计仍不显示图标。
 
-- 改善点击地图可选节点后没有任何反馈、要等新房间完全加载才变化的问题：网页端点击节点后立即定住并放大该节点、播放扩散光环、压暗其他可选节点并在标题下显示「前往「…」…」状态，同时启动与快速读档一致的角色专用渐黑过场；不再等待 `choose_map_node` 稳定返回，而是并行轮询 `/state`，新房间（战斗等）一就绪就在黑幕下先渲染再淡入，战斗仍等第一张手牌出现后揭幕。Mod 的 `choose_map_node` 支持 `wait_settled:false`（点击后立即返回 `pending`，不再占住动作队列等房间稳定），`map.is_traveling` 改为读取游戏真实的 `NMapScreen.IsTraveling`。
+- 改善点击地图可选节点后没有任何反馈、要等新房间完全加载才变化的问题：网页端点击节点后立即定住并放大该节点、播放扩散光环并压暗其他可选节点（不显示文字提示和转圈），同时启动与快速读档一致的角色专用渐黑过场；不再等待 `choose_map_node` 稳定返回，而是并行轮询 `/state`，新房间（战斗等）一就绪就在黑幕下先渲染再淡入，战斗仍等第一张手牌出现后揭幕。Mod 的 `choose_map_node` 支持 `wait_settled:false`（点击后立即返回 `pending`，不再占住动作队列等房间稳定），`map.is_traveling` 改为读取游戏真实的 `NMapScreen.IsTraveling`。
 
 - 宝箱房拿走遗物后不再显示「里面有什么？」标题和内容面板，只保留前进/跳过按钮（原画与非原画模式一致）。
 

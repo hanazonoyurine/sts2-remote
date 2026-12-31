@@ -1635,7 +1635,7 @@ button.danger { border-color: var(--red); color: var(--red); }
   50% { transform: translateY(-2px); }
 }
 
-/* ---------- 地图选点后的即时反馈：选中节点定住放大 + 扩散光环 + “前往…”提示 ---------- */
+/* ---------- 地图选点后的即时反馈：选中节点定住放大 + 扩散光环 ---------- */
 .is-traveling .map-node.avail {
   pointer-events: none;
   cursor: default;
@@ -1678,44 +1678,12 @@ button.danger { border-color: var(--red); color: var(--red); }
   box-shadow: 0 0 14px rgba(255, 211, 120, .85), inset 0 0 8px rgba(255, 226, 160, .55);
   animation: map-travel-ring .58s cubic-bezier(.2, .7, .3, 1) forwards;
 }
-.map-travel-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 22px;
-  margin: -4px 0 6px;
-  color: #f4d98b;
-  font-size: 14px;
-  line-height: 22px;
-  letter-spacing: .02em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
-  animation: map-travel-note-in .16s ease-out both;
-}
-.map-travel-spinner {
-  flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
-  border: 2px solid rgba(255, 224, 154, .28);
-  border-top-color: #ffe09a;
-  border-radius: 50%;
-  animation: map-travel-spin .7s linear infinite;
-}
 @keyframes map-travel-ring {
   0% { opacity: .95; transform: scale(.55); }
   100% { opacity: 0; transform: scale(1.85); }
 }
-@keyframes map-travel-spin {
-  to { transform: rotate(360deg); }
-}
-@keyframes map-travel-note-in {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 @media (prefers-reduced-motion: reduce) {
   .map-travel-ring { animation: none; opacity: .75; transform: scale(1.15); }
-  .map-travel-spinner { animation: none; }
-  .map-travel-note { animation: none; }
   .map-node.avail.travel-dim:not(.traveling), .map-node.traveling > .node-icon, .map-node.traveling > .ancient-node-icon { transition: none; }
 }
 
