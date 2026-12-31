@@ -6,6 +6,8 @@
 
 ### 修复
 
+- 宝箱房拿走遗物后不再显示「里面有什么？」标题和内容面板，只保留前进/跳过按钮（原画与非原画模式一致）。
+
 - 修复宝箱房未打开宝箱时就提前显示标题「里面有什么？」和遗物的问题：`NTreasureRoom` 的 `CurrentRelics` 在进入房间时就已生成，网页端此前直接按 `relic_options` 渲染；现未打开（`is_opened=false`）时只显示「打开宝箱」选项，打开后才显示标题和遗物选项（未打开时也不渲染前进/跳过按钮）。
 
 - 修复休息处选择选项后无法推进的问题：`choose_rest_option` 之前直接调用 `RestSiteSynchronizer.ChooseLocalOption`，绕过了游戏 `NRestSiteButton.SelectOption` 在成功后调用的 `NRestSiteRoom.AfterSelectingOption`，导致选项按钮未隐藏、休息特效不播放、继续按钮一直处于禁用状态且没有 `proceed` 动作；现改为通过休息选项按钮自身的 `ForceClick()` 走游戏原生流程。实测选择「休息」后动作 80ms 返回，约 1.7 秒后 `proceed` 动作出现，点击后正常进入地图。

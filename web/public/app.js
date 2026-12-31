@@ -8679,7 +8679,7 @@ function renderChest() {
   const ch = state.chest || {};
   const opened = !!ch.is_opened;
   // 未打开宝箱时游戏不显示横幅和遗物（CurrentRelics 在进房时就已生成，不能直接拿来渲染）；
-  // 点「打开宝箱」进入 is_opened 后才显示标题「里面有什么？」和遗物选项。
+  // 点「打开宝箱」进入 is_opened 后才显示标题「里面有什么？」和遗物选项；拿走遗物后两者都隐藏。
   const options = opened ? (ch.relic_options || []) : [];
   // Mod 的 has_relic_been_claimed 在未领取时也会是 true（它按 UI 按钮是否存在判断），
   // 以“宝箱里的遗物是否已经出现在已拥有遗物里”为准。
@@ -8691,12 +8691,16 @@ function renderChest() {
     relicIconHtml(r.relic_id),
     relicOptionTip(r.relic_id, r.name)
   )).join('');
-  return `
-    <div class="panel">
-      ${opened ? gameBannerHtml(t('TREASURE_BANNER', '里面有什么？')) : ''}
-      ${!opened ? `<div class="col">${optionBtn('open_chest', '打开宝箱')}</div>` : ''}
-      ${opened && relics ? `<div class="col">${relics}</div>` : ''}
-    </div>
+  // 拿走遗物后不再显示「里面有什么？」横幅，也不留空面板，只保留前进/跳过按钮。
+  const contentPanel = !opened
+    ? `<div class="panel"><div class="col">${optionBtn('open_chest', '打开宝箱')}</div></div>`
+    : (relics
+      ? `<div class="panel">
+          ${gameBannerHtml(t('TREASURE_BANNER', '里面有什么？'))}
+          <div class="col">${relics}</div>
+        </div>`
+      : '');
+  return `${contentPanel}
     ${opened && has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: claimed ? t('PROCEED_BUTTON', '前进') : '跳过', disabled: busy }) : ''}`;
 }
 
