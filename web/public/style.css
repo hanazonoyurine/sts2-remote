@@ -55,6 +55,8 @@
   --game-tickbox-unticked-url: url("api/resources/asset?key=images%2Fpacked%2Fcommon_ui%2Fcheckbox_unticked");
   --game-search-clear-url: url("api/resources/asset?key=images%2Fcompressed_ui%2Fback_button_x");
   --game-banner-url: url("api/resources/asset?key=images%2Fui%2Freward_screen%2Freward_banner");
+  /* 顶栏悬停提示框底图（hover_tip.png，九宫格 55/43/91/32 游戏逻辑像素） */
+  --game-hovertip-url: url("api/resources/asset?key=images%2Fui%2Fhover_tip");
 }
 html[lang="en"] {
   --font-game-ui: "StsKreon", Georgia, serif;
@@ -2591,6 +2593,64 @@ button.option-btn:disabled { opacity: .45; cursor: not-allowed; }
   margin-top: 4px;
   color: #c9d0db; font-size: 12px; line-height: 1.55;
   overflow-wrap: anywhere;
+}
+/* 顶栏提示框：对齐游戏 NHoverTipSet / hover_tip.tscn（网页按 0.5 倍换算）。
+   根布局宽 360→180px；NinePatchRect 因根 MarginContainer 右侧/底部 -8 外扩 4px，
+   可见底板 184px 宽；文字容器边距 22/16/45/28→11/8/22.5/14px；标题与描述均 22→11px。
+   布局宽保持 180px，右侧多出的 4px 底板用伪元素外扩，右对齐按钮时与游戏一致。 */
+.hovertip.topbar-tip {
+  width: 180px;
+  max-width: min(180px, calc(100vw - 16px));
+  padding: 8px 18.5px 10px 11px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  isolation: isolate;
+  font-family: var(--font-game-ui);
+}
+.hovertip.topbar-tip::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; right: -4px; bottom: -4px;
+  z-index: -1;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 21.5px 45.5px 16px 27.5px;
+  border-image-source: var(--game-hovertip-url);
+  border-image-slice: 43 91 32 55 fill;
+  border-image-width: 21.5px 45.5px 16px 27.5px;
+  border-image-repeat: stretch;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .32));
+}
+.hovertip.topbar-tip .hovertip-title {
+  gap: 2.5px;
+  color: var(--game-gold);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-shadow: 1.5px 1px 0 rgba(0, 0, 0, .25098);
+}
+.hovertip.topbar-tip .hovertip-title .hovertip-icon { width: 14px; height: 14px; }
+.hovertip.topbar-tip .hovertip-desc {
+  margin-top: 0;
+  color: var(--game-cream);
+  font-size: 11px;
+  line-height: 1.36;
+  text-shadow: 1.5px 1px 0 rgba(0, 0, 0, .25098);
+}
+/* 同一组后续提示：游戏里多个 hover_tip 在 360 宽容器内竖排，间距 5→2.5px，宽度与主提示一致 */
+.hovertip-extra.topbar-tips {
+  width: 180px;
+  max-width: min(180px, calc(100vw - 16px));
+  gap: 2.5px;
+  max-height: none;
+  overflow: visible;
+}
+.hovertip-extra.topbar-tips .hovertip {
+  width: 180px;
+  max-width: 100%;
 }
 /* 地图节点历史记录提示框（对齐游戏 NMapPointHistoryHoverTip） */
 .hovertip.map-history-tip {

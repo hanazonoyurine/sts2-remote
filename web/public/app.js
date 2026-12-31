@@ -1688,9 +1688,41 @@ let hoverTipTarget = null;
 
 function positionHoverTip(el) {
   if (!hoverTipEl || !el) return;
+  const topbar = el.getAttribute && el.getAttribute('data-tip-layout') === 'topbar';
+  hoverTipEl.classList.toggle('topbar-tip', !!topbar);
   const gap = 8, margin = 8;
   const r = el.getBoundingClientRect();
   const t = hoverTipEl.getBoundingClientRect();
+  if (topbar) {
+    // 对齐游戏各顶栏控件的 OnFocus 定位：提示框固定 180px，左列左对齐、右侧按钮右对齐。
+    const align = el.getAttribute('data-tip-align') || 'left';
+    let left = align === 'right' ? r.right - t.width : r.left;
+    if (align !== 'right' && el.classList.contains('char')) {
+      // 头像可见底框 36×34 居中在 44px 宽的 PortraitContainer 内，游戏提示框对齐底框左缘。
+      const av = el.querySelector('.char-avatar');
+      const ar = av && av.getBoundingClientRect();
+      left = ar ? ar.left + (ar.width - 36) / 2 : r.left + (r.width - 36) / 2;
+    }
+    const row = el.closest('.top-inner');
+    let top;
+    if (row) {
+      const rr = row.getBoundingClientRect();
+      const scale = rr.height > 0 ? rr.height / 40 : 1;
+      const y = Number(el.getAttribute('data-tip-anchor-y')) || 50;
+      top = rr.top + y * scale;
+    } else {
+      // 移动端底栏（药水和工具按钮）：游戏底栏位置不存在，优先下方，放不下改到上方。
+      top = r.bottom + 10;
+      if (top + t.height > window.innerHeight - margin) top = r.top - t.height - 10;
+    }
+    left = Math.max(margin, Math.min(left, window.innerWidth - t.width - margin));
+    // 游戏 CorrectVerticalOverflow：超出视口底部时贴底，不翻到上方。
+    if (row && top + t.height > window.innerHeight - 4) top = window.innerHeight - t.height - 4;
+    if (top < 4) top = 4;
+    hoverTipEl.style.left = Math.round(left) + 'px';
+    hoverTipEl.style.top = Math.round(top) + 'px';
+    return;
+  }
   let left = r.left + r.width / 2 - t.width / 2;
   left = Math.max(margin, Math.min(left, window.innerWidth - t.width - margin));
   let top = r.bottom + gap;
@@ -1702,7 +1734,8 @@ function positionHoverTip(el) {
 
 function positionHoverTipExtra() {
   if (!hoverTipExtraEl || hoverTipExtraEl.hidden || !hoverTipEl) return;
-  const gap = 8, margin = 8;
+  const topbar = hoverTipExtraEl.classList.contains('topbar-tips');
+  const gap = topbar ? 2.5 : 8, margin = 8;
   const pr = hoverTipEl.getBoundingClientRect();
   const er = hoverTipExtraEl.getBoundingClientRect();
   // 后续提示框和主提示框上下排列，左对齐；下方放不下才改放主提示框上方。
@@ -2116,13 +2149,15 @@ function buildRelatedTips(desc, primaryTitle, cardLinks, declKind, declId, opts)
 
 function renderRelatedTips(list) {
   if (!hoverTipExtraEl) return;
+  const topbar = !!(hoverTipTarget && hoverTipTarget.getAttribute && hoverTipTarget.getAttribute('data-tip-layout') === 'topbar');
+  hoverTipExtraEl.classList.toggle('topbar-tips', topbar);
   if (!list.length) {
     hoverTipExtraEl.hidden = true;
     hoverTipExtraEl.innerHTML = '';
     return;
   }
   hoverTipExtraEl.innerHTML = list.map((it) =>
-    `<div class="hovertip">${hoverTipTitleHtml(it.title, it.entry)}${it.desc ? `<div class="hovertip-desc">${rich(it.desc)}</div>` : ''}</div>`
+    `<div class="hovertip${topbar ? ' topbar-tip' : ''}">${hoverTipTitleHtml(it.title, it.entry)}${it.desc ? `<div class="hovertip-desc">${rich(it.desc)}</div>` : ''}</div>`
   ).join('');
   hoverTipExtraEl.hidden = false;
   positionHoverTipExtra();
@@ -3815,14 +3850,14 @@ function gameToolsHtml() {
   // 地图/牌组：只在加载了存档/对局后显示
   const runLoaded = !!(state && state.run);
   const runTools = runLoaded
-    ? (blitz ? '' : `<button class="ghost tool" data-sheet="map" ${mapReady ? '' : 'disabled'}${staticGameTipAttrs('MAP')} aria-label="地图"><img src="${iconUrl('icons/icon_map.png')}" alt="" /></button>`)
-      + `<button class="ghost tool" data-sheet="deck" ${deckReady ? '' : 'disabled'}${staticGameTipAttrs('DECK')} aria-label="牌组，${deckCount} 张"><img src="${iconUrl('icons/icon_deck.png')}" alt="" />${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
+    ? (blitz ? '' : `<button class="ghost tool" data-sheet="map" ${mapReady ? '' : 'disabled'}${staticGameTipAttrs('MAP')}${topbarTipAttrs('right')} aria-label="地图"><img src="${iconUrl('icons/icon_map.png')}" alt="" /></button>`)
+      + `<button class="ghost tool" data-sheet="deck" ${deckReady ? '' : 'disabled'}${staticGameTipAttrs('DECK')}${topbarTipAttrs('right')} aria-label="牌组，${deckCount} 张"><img src="${iconUrl('icons/icon_deck.png')}" alt="" />${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
     : '';
   // 主菜单选项区已有「设置」；游戏未启动时由离线页负责启动，顶栏/底栏不再显示设置按钮。
   const hideSettingsButton = !state || state.screen === 'MAIN_MENU' || !running;
   const settingsButton = hideSettingsButton
     ? ''
-    : `<button class="ghost tool settingstool ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}"${staticGameTipAttrs('SETTINGS')}><img src="${iconUrl('icons/icon_settings.png')}" alt="设置" /></button>`;
+    : `<button class="ghost tool settingstool ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}"${staticGameTipAttrs('SETTINGS')}${topbarTipAttrs('right')}><img src="${iconUrl('icons/icon_settings.png')}" alt="设置" /></button>`;
   return runTools + `<div class="settings-wrap">${settingsButton}</div>`;
 }
 
@@ -4401,13 +4436,13 @@ function renderPotionItem() {
   if (!potions.length) return '';
   return `<div class="item potions">${potions.map((p, i) => {
     if (!p || !p.occupied) {
-      return `<span class="potion-slot is-empty"${staticGameTipAttrs('POTION_SLOT')}><img src="${iconUrl('icons/potion_empty.png')}" alt="" /></span>`;
+      return `<span class="potion-slot is-empty"${staticGameTipAttrs('POTION_SLOT')}${topbarTipAttrs('left')}><img src="${iconUrl('icons/potion_empty.png')}" alt="" /></span>`;
     }
     const pid = String(p.potion_id || '').toLowerCase();
     const pname = esc(p.name || '药水');
     const pdesc = potionResolveDescription(p);
     const slotIndex = p.index != null ? p.index : i;
-    return `<span class="potion-slot" data-potion-index="${slotIndex}" role="button" tabindex="0" data-tip-decl="potion:${esc(String(p.potion_id || '').toUpperCase())}" data-tip-title="${pname}"${pdesc ? ` data-tip-desc="${esc(pdesc)}"` : ''}><img src="${iconUrl(`icons/potions/${pid}.png`)}" alt="${pname}" /></span>`;
+    return `<span class="potion-slot" data-potion-index="${slotIndex}" role="button" tabindex="0" data-tip-decl="potion:${esc(String(p.potion_id || '').toUpperCase())}" data-tip-title="${pname}"${pdesc ? ` data-tip-desc="${esc(pdesc)}"` : ''}${topbarTipAttrs('left')}><img src="${iconUrl(`icons/potions/${pid}.png`)}" alt="${pname}" /></span>`;
   }).join('')}</div>`;
 }
 
@@ -4997,12 +5032,12 @@ function renderHud() {
   const roomTip = room ? roomHudTipAttrs() : '';
   const floorTip = staticGameTipAttrs('FLOOR');
   const potionItem = mobileUiMode() ? '' : renderPotionItem();
-  const roomIco = room ? `<img class="ico room" src="${esc(room.src)}" alt="${esc(room.label)}"${roomTip} />` : '';
+  const roomIco = room ? `<img class="ico room" src="${esc(room.src)}" alt="${esc(room.label)}"${roomTip}${topbarTipAttrs('left')} />` : '';
   // 快速模式下顶栏由单线地图占据药水右侧的位置，不再单独显示当前房间/楼层/Boss；
   // 原版 NTopBar.Initialize 在 Blitz 下会直接隐藏 Gold 节点，顶栏也不显示金币。
   // 房间图标与楼层在游戏里是两个独立的悬停控件（NTopBarRoomIcon / NTopBarFloorIcon），提示框各自独立。
-  const floorItem = blitzRun ? '' : `<div class="item floor">${roomIco}<span class="floor-part"${floorTip}><img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></span></div>`;
-  const goldItem = blitzRun ? '' : `<div class="item"${staticGameTipAttrs('MONEY_POUCH')}><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
+  const floorItem = blitzRun ? '' : `<div class="item floor">${roomIco}<span class="floor-part"${floorTip}${topbarTipAttrs('left')}><img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></span></div>`;
+  const goldItem = blitzRun ? '' : `<div class="item"${staticGameTipAttrs('MONEY_POUCH')}${topbarTipAttrs('left')}><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
   const showBoss = !blitzRun && bossTop && bossTop.visible;
   const secHtml = (showBoss && secBase)
     ? `<span class="boss-second" aria-hidden="true">${secOutline
@@ -5015,11 +5050,11 @@ function renderHud() {
     : bico ? `<img class="ico boss" src="${bico}" alt="${esc(bossTop.shownName)}" draggable="false" />` : `<span class="num">${esc(bossTop.shownName)}</span>`;
   const bossInner = (secHtml || bpair) ? `<span class="boss-ico">${mainBossHtml}${secHtml}</span>` : mainBossHtml;
   const bossItem = showBoss
-    ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}" data-tip-static="1">${bossInner}</div>`
+    ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}" data-tip-static="1"${topbarTipAttrs('left', 48)}>${bossInner}</div>`
     : '';
   const html = `${profileItem}
-    <div class="item char" data-tip-title="${esc(charTitle)}"${charTip.desc ? ` data-tip-desc="${esc(charTip.desc)}"` : ''} data-tip-static="1">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
-    <div class="item"${staticGameTipAttrs('HIT_POINTS')}><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
+    <div class="item char" data-tip-title="${esc(charTitle)}"${charTip.desc ? ` data-tip-desc="${esc(charTip.desc)}"` : ''} data-tip-static="1"${topbarTipAttrs('left', 46)}>${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
+    <div class="item"${staticGameTipAttrs('HIT_POINTS')}${topbarTipAttrs('left')}><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
     ${goldItem}
     ${potionItem}
     ${floorItem}
@@ -8462,6 +8497,13 @@ function staticGameTipAttrs(key) {
   const title = titleRaw ? textOnly(relicResolveTemplate(titleRaw, { Hotkey: 'None' }, 0)) : '';
   const desc = descRaw ? relicResolveTemplate(descRaw, {}, 0) : '';
   return `${title ? ` data-tip-title="${esc(title)}"` : ''}${desc ? ` data-tip-desc="${esc(desc)}"` : ''} data-tip-static="1"`;
+}
+
+/* 顶栏提示框按游戏 NHoverTipSet 对齐：左列控件左对齐、右侧按钮右对齐，固定宽 180px。
+   y 为相对 40px 顶栏行顶部的偏移（0.5 倍游戏像素）：头像控件高 68+20→46，Boss 顶端 -4 后 96→48，
+   其余顶栏控件 80+20→50。 */
+function topbarTipAttrs(align, y) {
+  return ` data-tip-layout="topbar" data-tip-align="${align || 'left'}"${y != null ? ` data-tip-anchor-y="${y}"` : ''}`;
 }
 
 function pileGroups(kind) {
