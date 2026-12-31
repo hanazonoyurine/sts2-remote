@@ -93,6 +93,7 @@ Content-Type: application/json
 
 说明：
 
+- `end_turn` 在确认结束回合操作已被游戏接收（本地玩家动作已禁用/本地已准备结束/回合已切换）后立即返回 `pending`（`message="Turn ending."`），不等待整段敌方行动和下一回合发牌稳定；调用方应轮询 `/state` 的 `turn` 与 `combat.action_readiness`，并可在等待期间继续刷新敌方血量、格挡、意图等状态。
 - `quick_sl` 仅在单人进行中的对局可用：等待自动存档落盘后原地重载，不回到主菜单；与暂停菜单末尾的「快速 SL」按钮共用同一套流程。
 - `save_and_quit` 仅单人进行中的对局可用：停止音乐并返回主菜单；在暂停菜单打开时同样可用。
 - `open_pause_menu` 在单人进行中的对局内可用：打开游戏原版暂停菜单，`screen` 变为 `PAUSE_MENU`；`close_pause_menu` 关闭暂停菜单返回原界面。`state.pause_menu` 结构为 `{ open, title, page, page_type, is_root, can_resume, can_settings, can_compendium, can_give_up, can_save_and_quit, can_quick_sl, can_back, buttons }`，`buttons[]` 每项含 `{ id, node_name, label, enabled, danger }`，`id` 为 `resume` / `settings` / `compendium` / `give_up` / `save_and_quit` / `quick_sl`；多人客户端的 `disconnect` 按钮被排除。

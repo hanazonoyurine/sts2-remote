@@ -1846,6 +1846,22 @@ html[lang="en"] .ri { font-style: italic; }
 .stats .blk { color: var(--blue); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* 结束回合按钮：比通用按钮小一号 */
 button.endturn { padding: 6px 12px; font-size: 12.5px; border-radius: 7px; font-weight: 500; }
+/* 敌方行动中：按钮禁用但保持清晰，手牌淡出并锁死，提示条闪动 */
+button.endturn.turn-ending,
+button.endturn.turn-ending:disabled {
+  opacity: .92;
+  cursor: progress;
+  color: #d9b36c;
+  border-color: rgba(217, 179, 108, .55);
+  background: rgba(217, 179, 108, .1);
+}
+.hand.is-turn-ending .hand-card { opacity: .38; filter: saturate(.55); pointer-events: none; }
+.hand.is-turn-ending .card.disabled { opacity: 1; cursor: default; }
+@keyframes turn-ending-pulse { from { opacity: .62; } to { opacity: 1; } }
+.combat-hint.turn-ending-hint { color: #d9b36c; animation: turn-ending-pulse 1.1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .combat-hint.turn-ending-hint { animation: none; }
+}
 
 /* 战斗顶行：状态 + 角色 buff；手牌区右侧为牌堆竖排；手牌和牌堆下方为提示 + 结束回合 */
 .combat-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 8px; }

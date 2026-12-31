@@ -176,32 +176,27 @@ internal static partial class ActionService
         {
             CombatManager.Instance.Unpause();
         }
-        var settled = await WaitForConditionAsync(
+        // 网页端点击后已经在本地进入「敌方行动中」并持续轮询 /state；
+        // 这里只等游戏确认结束回合已入队（本地禁用玩家操作/本地已准备结束/回合已切换），
+        // 不再等 RoundNumber 变化和整段敌方动画结束，避免 HTTP 请求和 ActionService.Gate 被长期占用。
+        await WaitForConditionAsync(
             () =>
             {
                 var state = CombatManager.Instance.DebugOnlyGetState();
                 if (state == null)
                 {
-                    return false;
+                    return true;
                 }
                 if (!CombatManager.Instance.IsInProgress || GameStateReader.ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen()) != "COMBAT")
                 {
                     return true;
                 }
-                return state.RoundNumber != previousRound;
+                return state.RoundNumber != previousRound
+                    || CombatManager.Instance.PlayerActionsDisabled
+                    || CombatManager.Instance.IsPlayerReadyToEndTurn(me);
             },
-            TimeSpan.FromSeconds(8));
-        if (!settled)
-        {
-            return ActionOutcome.Pending();
-        }
-        var inCombatNow = CombatManager.Instance.IsInProgress
-            && GameStateReader.ResolveScreen(ActiveScreenContext.Instance.GetCurrentScreen()) == "COMBAT";
-        if (inCombatNow)
-        {
-            await WaitForCombatSettledAsync(TimeSpan.FromSeconds(5));
-        }
-        return ActionOutcome.Completed();
+            TimeSpan.FromSeconds(1));
+        return ActionOutcome.Pending("Turn ending.");
     }
 
     private static async Task<ActionOutcome> ExecuteUsePotionAsync(ActionRequest request)

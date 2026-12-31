@@ -14,6 +14,8 @@ let pendingPlays = [];       // 已提交、等待游戏 FIFO 队列确认/执�
 let pendingPlaySeq = 1;
 let pendingPlayChain = Promise.resolve();
 let pendingPlayPollTimer = null;
+let endingTurn = null;       // 已提交结束回合，等待敌方行动与新回合（{ round, at }）
+let endTurnPollTimer = null;
 let logs = [];
 let lastScreen = '';
 let lastStateError = '';
@@ -2451,13 +2453,96 @@ async function getState() {
   return j.data;
 }
 
+function clearEndTurn() {
+  endingTurn = null;
+  if (endTurnPollTimer) {
+    clearTimeout(endTurnPollTimer);
+    endTurnPollTimer = null;
+  }
+}
+
+function scheduleEndTurnPoll(delay) {
+  if (endTurnPollTimer || !endingTurn) return;
+  endTurnPollTimer = setTimeout(async () => {
+    endTurnPollTimer = null;
+    if (!endingTurn) return;
+    if (!busy && !stateBusy) await refreshState();
+    if (endingTurn) scheduleEndTurnPoll(150);
+  }, delay == null ? 150 : delay);
+}
+
+// 新回合一出现（CombatState.RoundNumber 在敌方行动结束、切回玩家侧时 +1）就退出「敌方行动中」状态；
+// 离开战斗/切屏也立即退出，避免卡死在锁定态。
+function reconcileEndTurnState() {
+  if (!endingTurn) return;
+  if (!state) {
+    clearEndTurn();
+    return;
+  }
+  const combatGone = state.screen !== 'COMBAT' || !state.combat;
+  const roundChanged = !combatGone && Number(state.turn) !== Number(endingTurn.round);
+  const timedOut = !combatGone && !roundChanged && Date.now() - endingTurn.at > 30000;
+  if (!combatGone && !roundChanged && !timedOut) return;
+  clearEndTurn();
+  if (timedOut) pushLog('等待新回合超时，已解除操作锁定', 'err');
+}
+
+async function endTurn(payload) {
+  if (busy || endingTurn) return;
+  if (!state || state.screen !== 'COMBAT' || !state.combat) return;
+  if (state.combat.hand_selection || pendingPlays.length) return;
+  if (!has('end_turn')) return;
+  const token = { round: state.turn, at: Date.now() };
+  endingTurn = token;
+  pendingCard = null;
+  render();
+  scheduleEndTurnPoll(120);
+  try {
+    // end_turn 不占用全局 busy：按钮/手牌的锁定由 endingTurn 单独负责，
+    // 这样敌方行动期间 SSE 和短轮询仍可刷新 /state，看到血量、格挡和意图变化。
+    const r = await apiFetch('action', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(Object.assign({ client_request_id: newActionRequestId() }, payload || { action: 'end_turn' }, { action: 'end_turn' })),
+    });
+    let j = null;
+    try { j = await r.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!r.ok || !j || !j.ok) {
+      const msg = (j && j.error && j.error.message) || ('HTTP ' + r.status);
+      if (endingTurn === token) {
+        clearEndTurn();
+        pushLog(`end_turn 失败：${msg}`, 'err');
+        render();
+        scheduleRefresh(0);
+      }
+      return;
+    }
+    const data = j.data || {};
+    const st = data.status || 'ok';
+    pushLog(`end_turn → ${st}${data.message ? '｜' + data.message : ''}`, st === 'completed' ? 'ok' : '');
+    if (endingTurn === token) await refreshState();
+  } catch (e) {
+    if (endingTurn === token) {
+      clearEndTurn();
+      pushLog(`end_turn 请求异常：${e.message}`, 'err');
+      render();
+      scheduleRefresh(0);
+    }
+  }
+}
+
 async function act(payload) {
   // 主菜单「继续游戏 / 继续当前局」也走快速读档流程，确保触发角色专用渐黑过场
   if (payload && payload.action === 'continue_run') {
     await quickLoad();
     return;
   }
-  if (busy) return;
+  // 结束回合立即进入本地「敌方行动中」状态，不等 Mod 把整段敌方回合跑完
+  if (payload && payload.action === 'end_turn') {
+    await endTurn(payload);
+    return;
+  }
+  if (busy || endingTurn) return;
   busy = true;
   document.body.style.cursor = 'progress';
   try {
@@ -2580,7 +2665,7 @@ function reconcilePendingPlays() {
 }
 
 function queuePlayCard(payload) {
-  if (!state || state.screen !== 'COMBAT' || !state.combat || busy || !payload) return;
+  if (!state || state.screen !== 'COMBAT' || !state.combat || busy || endingTurn || !payload) return;
   const hand = state.combat.hand || [];
   const card = payload.card_cid != null
     ? hand.find((c) => Number(c.combat_card_id) === Number(payload.card_cid))
@@ -3083,7 +3168,7 @@ async function waitForReloadState(baseFadeSeq, actionPromise, timeoutMs) {
 }
 
 async function quickLoad() {
-  if (quickLoadBusy || busy) return;
+  if (quickLoadBusy || busy || endingTurn) return;
   quickLoadBusy = true;
   const syncGen = ++reloadSyncGen;
   busy = true;
@@ -4691,6 +4776,7 @@ document.addEventListener('animationend', (e) => {
 
 function render() {
   if (!bootReady) return;
+  reconcileEndTurnState();
   preloadCharacterTransition();
   renderHud();
   renderProfileModal();
@@ -8120,14 +8206,15 @@ function renderCombat() {
     return renderBundleSelection();
   }
   if (!c) return renderFallback(state);
+  const ending = !!endingTurn;
   const p = c.player || {};
   const ready = c.action_readiness && c.action_readiness.can_use_combat_actions;
   const playReady = c.action_readiness && c.action_readiness.can_play_card != null
     ? !!c.action_readiness.can_play_card
     : !!ready;
-  const canPlay = c.action_readiness && c.action_readiness.can_play_card != null
+  const canPlay = !ending && (c.action_readiness && c.action_readiness.can_play_card != null
     ? playReady
-    : has('play_card') && !!ready;
+    : has('play_card') && !!ready);
   const hand = c.hand || [];
   const handSelection = c.hand_selection && typeof c.hand_selection === 'object' ? c.hand_selection : null;
   const selectingHand = !!handSelection;
@@ -8135,7 +8222,7 @@ function renderCombat() {
   const enemies = c.enemies || [];
 
   const enemiesHtml = enemies.map((e) => {
-    const targetable = !selectingHand && pendingCard && (pendingCard.valid_target_indices || []).indexOf(e.index) >= 0;
+    const targetable = !selectingHand && !ending && pendingCard && (pendingCard.valid_target_indices || []).indexOf(e.index) >= 0;
     const preview = targetable ? enemyPreviewHtml(e.index) : '';
     const cls = ['enemy', e.is_alive ? '' : 'dead', targetable ? 'targetable' : ''].join(' ');
     const pct = Math.max(0, Math.round((e.current_hp / Math.max(1, e.max_hp)) * 100));
@@ -8184,7 +8271,7 @@ function renderCombat() {
     ? visibleHand.map((card) => ({ card, indexes: [card.index], count: 1 }))
     : groupHandCards(visibleHand);
   const handHtml = handEntries.map(({ card, indexes, count }) => {
-    const selected = selectingHand ? !!card.selected : !!(pendingCard && indexes.indexOf(pendingCard.index) >= 0);
+    const selected = ending ? false : (selectingHand ? !!card.selected : !!(pendingCard && indexes.indexOf(pendingCard.index) >= 0));
     // 合并后只显示一张；如果当前选中的是组里的第 2、3 张，就让它作为这一组的代表，
     // 这样 applyPendingCard() 的高亮和后续出牌用的索引不会对不上。
     const shown = !selectingHand && selected && pendingCard ? pendingCard : card;
@@ -8194,7 +8281,7 @@ function renderCombat() {
       disabled = !(card.selectable || card.selected);
       if (!disabled) payload = { action: 'select_hand_card', option_index: shown.index };
     } else {
-      disabled = !canPlay || !card.playable;
+      disabled = ending || !canPlay || !card.playable;
       if (!disabled && !shown.requires_target) {
         payload = {
           action: 'play_card',
@@ -8241,9 +8328,11 @@ function renderCombat() {
         ${gameConfirmButtonHtml({ act: 'confirm_selection', label: '确认', disabled: busy || !has('confirm_selection') })}
       </div>`
     : `<div class="combat-endrow">
-        ${has('undo_end_turn') ? actionBtn('undo_end_turn', '撤销结束回合', { cls: 'undoend' }) : ''}
+        ${has('undo_end_turn') && !ending ? actionBtn('undo_end_turn', '撤销结束回合', { cls: 'undoend' }) : ''}
         <div class="pilebar">${pileBar}</div>
-        ${(has('end_turn') || !has('undo_end_turn')) ? actionBtn('end_turn', `结束第${state.turn}回合`, { disabled: !has('end_turn'), cls: 'endturn', tip: staticGameTipAttrs('END_TURN') }) : ''}
+        ${ending
+          ? '<button type="button" class="endturn turn-ending" disabled aria-label="敌方行动中">敌方行动中…</button>'
+          : ((has('end_turn') || !has('undo_end_turn')) ? actionBtn('end_turn', `结束第${state.turn}回合`, { disabled: !has('end_turn') || pendingPlays.length > 0, cls: 'endturn', tip: staticGameTipAttrs('END_TURN') }) : '')}
         ${discardPileBtn}
       </div>`;
 
@@ -8267,12 +8356,14 @@ function renderCombat() {
       ${threatChips.length ? `<div class="chips" style="margin-bottom:8px">${threatChips.join('')}</div>` : ''}
       ${handSelectHead}
       <div class="combat-main">
-        <div class="hand${originalArtEnabled() ? '' : ' flow-cards'}${selectingHand ? ' hand-selecting' : ''}">${handHtml || '<span class="empty">手牌为空</span>'}</div>
+        <div class="hand${originalArtEnabled() ? '' : ' flow-cards'}${selectingHand ? ' hand-selecting' : ''}${ending ? ' is-turn-ending' : ''}">${handHtml || '<span class="empty">手牌为空</span>'}</div>
       </div>
       ${handSelectFooter}
     </div>
     ${queueBelowCombatHtml}
-    ${(!selectingHand && !ready && !canPlay) ? '<div class="hint combat-hint">动画未结束，动作暂不可用…</div>' : ''}
+    ${ending
+      ? '<div class="hint combat-hint turn-ending-hint" role="status" aria-live="polite">回合结束 · 敌方行动中…</div>'
+      : ((!selectingHand && !ready && !canPlay) ? '<div class="hint combat-hint">动画未结束，动作暂不可用…</div>' : '')}
   `;
 }
 
@@ -9667,7 +9758,7 @@ app.addEventListener('click', (e) => {
   // 2) 需要目标的牌：先选中，再等点敌人
   const cardEl = e.target.closest('[data-card]');
   if (cardEl && state && state.screen === 'COMBAT') {
-    if (busy) return;
+    if (busy || endingTurn) return;
     const idx = Number(cardEl.getAttribute('data-card'));
     const card = ((state.combat && state.combat.hand) || []).find((c) => c.index === idx && !isCardPendingPlay(c));
     if (card) {
@@ -9704,7 +9795,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (potionOpen || relicOpen) return;
   if ((e.key === 'e' || e.key === 'E') && state && state.screen === 'COMBAT' && has('end_turn')) {
-    act({ action: 'end_turn' });
+    if (!busy && !endingTurn) act({ action: 'end_turn' });
   }
 });
 
