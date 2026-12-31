@@ -6,6 +6,8 @@
 
 ### 修复
 
+- 修复移动端地图起点先古之民图标特别小的问题：先古图标在网格单元格的 flex 布局中会被允许收缩（`flex-shrink: 1`），内联的 102×83 尺寸被压到约 30×83，实际图案缩成很小一块；现设置 `flex: 0 0 auto`，桌面和移动端都按原图 50% 的正常尺寸显示。
+
 - 修复愚者（FOOL）战斗顶栏只显示弓、箭矢图标和旋律图标不显示的问题：Mod 的 `combat.player` 新增 `arrows`（每支箭的 `status` / `available`）与 `melody`（`wah_played` / `cho_played` / `ki_played`）字段，分别读取游戏 `PlayerCombatState.Arrows` 的 `ArrowSlot.Status` / `IsAvailable` 与 `MelodyCmd.HasMelody`；网页端既有箭矢/旋律 UI 拿到数据后恢复显示箭矢槽和已获得旋律。文本模式按设计仍不显示图标。
 
 - 改善点击地图可选节点后没有任何反馈、要等新房间完全加载才变化的问题：网页端点击节点后立即定住并放大该节点、播放扩散光环并压暗其他可选节点（不显示文字提示和转圈），同时启动与快速读档一致的角色专用渐黑过场；不再等待 `choose_map_node` 稳定返回，而是并行轮询 `/state`，新房间（战斗等）一就绪就在黑幕下先渲染再淡入，战斗仍等第一张手牌出现后揭幕。Mod 的 `choose_map_node` 支持 `wait_settled:false`（点击后立即返回 `pending`，不再占住动作队列等房间稳定），`map.is_traveling` 改为读取游戏真实的 `NMapScreen.IsTraveling`。
