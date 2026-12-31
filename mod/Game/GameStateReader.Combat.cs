@@ -406,6 +406,9 @@ internal static partial class GameStateReader
         payload["playable"] = targetSupported && canPlay;
         payload["can_play_result"] = canPlay;
         payload["unplayable_reason"] = targetSupported ? GetUnplayableReasonCode(reason) : "unsupported_target_type";
+        // 手牌高亮提示：对应游戏 NHandCardHolder 的金色（条件加成）/红色（限制或警告）光效
+        payload["glow_gold"] = TryRead(() => card.ShouldGlowGold, false);
+        payload["glow_red"] = TryRead(() => card.ShouldGlowRed, false);
         return payload;
     }
 

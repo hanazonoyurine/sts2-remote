@@ -8159,6 +8159,7 @@ function handCardKey(card) {
     card.energy_cost, card.star_cost, card.card_type, card.name,
     card.rules_text, card.resolved_rules_text,
     card.playable, card.can_play_result, card.requires_target,
+    card.glow_gold, card.glow_red,
     card.target_type, card.target_index_space, card.unplayable_reason,
     card.valid_target_indices || [],
     card.dynamic_values || [],
@@ -8301,7 +8302,15 @@ function renderCombat() {
       }
     }
     const inner = cardHtml(shown, { disabled, selected, payload, pickable: !selectingHand && shown.requires_target });
-    return `<div class="hand-card${count > 1 ? ' stacked' : ''}">${inner}${count > 1 ? `<span class="hand-count">×${count}</span>` : ''}</div>`;
+    // 手牌高亮提示：对齐游戏 NHandCardHolder.UpdateCard / ShouldGlowGold / ShouldGlowRed。
+    // 普通可打出为青色；红色优先于金色；红色可出现在不可打出的牌上（如缺少箭矢的射击牌）。
+    let glowCls = '';
+    if (!selectingHand && !ending && canPlay) {
+      if (shown.glow_red) glowCls = ' glow-red';
+      else if (shown.glow_gold && shown.playable) glowCls = ' glow-gold';
+      else if (shown.playable) glowCls = ' glow-playable';
+    }
+    return `<div class="hand-card${count > 1 ? ' stacked' : ''}${glowCls}">${inner}${count > 1 ? `<span class="hand-count">×${count}</span>` : ''}</div>`;
   }).join('');
 
   const queueHtml = !selectingHand && pendingPlays.length
