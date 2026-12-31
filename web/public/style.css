@@ -1314,9 +1314,9 @@ button.game-proceed:focus-visible:not(:disabled) {
   pointer-events: none;
 }
 /* 药水栏位：桌面在顶栏，手机在底栏；槽位 60×60→30×30，药水本体在槽内缩放 0.9→27×27，空槽 52×52→26×26 */
-/* 药水栏底框：原版 top_bar_char_backdrop 九宫格 32px，0.5 倍即 16px；
-   形状是简单切角深色面板。原先用 border-image 切片，快速模式顶栏整体 scale() 缩放时
-   切片边界会出现网格接缝，现改用切角多边形绘制，缩放后依然锐利无接缝。 */
+/* 药水栏底框：原版 top_bar_char_backdrop 九宫格（patch margin 32，0.5 倍为 16px CSS）。
+   形状为切角深色面板：外圈传神蓝灰描边 #375664、内圈深色描边 #0c1317、底色 #141f25，切角约 9px。
+   不使用 border-image 切片，避免快速模式顶栏整体 scale() 缩放时切片边界露出网格接缝。 */
 .item.potions {
   position: relative;
   display: inline-flex;
@@ -1338,22 +1338,22 @@ button.game-proceed:focus-visible:not(:disabled) {
 .item.potions::before {
   inset: 0;
   z-index: -2;
-  background: #2a424c;
-  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+  background: #375664;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 .item.potions::after {
-  inset: 2px;
+  inset: 1.75px;
   z-index: -1;
-  background: #0f181d;
-  box-shadow: inset 0 0 0 2px #0b1014;
-  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+  background: #141f25;
+  box-shadow: inset 0 0 0 1.25px #0c1317;
+  clip-path: polygon(7.25px 0, calc(100% - 7.25px) 0, 100% 7.25px, 100% calc(100% - 7.25px), calc(100% - 7.25px) 100%, 7.25px 100%, 0 calc(100% - 7.25px), 0 7.25px);
 }
 .potion-slot { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: 0 0 auto; position: relative; }
 .potion-slot img { width: 27px; height: 27px; object-fit: contain; display: block; transition: transform .12s ease; transform-origin: center; }
 .potion-slot.is-empty img { width: 26px; height: 26px; opacity: .7; filter: grayscale(1); }
 .hud .dim { color: var(--dim); }
-/* 血量整体红色、不加粗（含 /上限） */
-.hud .hpv, .hud .hpv span { color: var(--game-red); font-weight: 400; }
+/* 血量整体红色（含 /上限） */
+.hud .hpv, .hud .hpv span { color: var(--game-red); }
 .hud .item.floor .floor-part { display: inline-flex; align-items: center; gap: inherit; }
 /* RoomIcons 组（RoomIconResizer / FloorIcon / BossIcon）：组内 separation 6→3px。
    RoomIconResizer 边距 left5/right3（2.5/1.5px）+ 22px 图标 = 26px；
@@ -1373,6 +1373,18 @@ button.game-proceed:focus-visible:not(:disabled) {
   -webkit-text-stroke: 3px #192930;
   paint-order: stroke fill;
   text-shadow: 2.5px 2px 0 rgba(0, 0, 0, .12549);
+}
+.hud .hpv .num, .hud .hpv .dim { font-weight: inherit; }
+/* MegaLabel.RefreshFont 会按当前语言用 FontControlUtils 覆盖 theme font：
+   中文（zhs）等语言替换为 Noto Sans Mono CJK SC Regular（FontVariation 缩放 0.95，无额外字距），
+   不再使用 Kreon Bold 与 glyph spacing；32×0.95×0.5 = 15.2px。 */
+body[data-lang="zhs"] .hud .hpv,
+body[data-lang="zhs"] .hud .gold,
+body[data-lang="zhs"] .hud .item.floor .num {
+  font-family: "StsCardSans", "Noto Sans Mono CJK SC", monospace;
+  font-weight: 400;
+  font-size: 15.2px;
+  letter-spacing: 0;
 }
 /* 顶栏角色头像右下角的进阶徽章：火焰（普通/恐惧）或闪电（快速模式）图标 + 等级数字，样式同选角界面的 .asc-badge */
 /* PortraitContainer 在游戏里占 88×80（含左右 margin8、上下 margin4/8），0.5 倍为 44×40；

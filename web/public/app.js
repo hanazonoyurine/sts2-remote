@@ -427,6 +427,8 @@ async function loadLocale() {
   try {
     const data = await fetchDataCollection('data/localization');
     const tables = (data && data.tables) || {};
+    // MegaLabel 会按当前语言覆盖标签字体（如中文用 Noto Sans Mono CJK SC），顶栏数字需按语言切换
+    if (document.body) document.body.dataset.lang = String((data && data.language) || '').toLowerCase();
     LOCALE = Object.assign(
       Object.create(null),
       pick(tables, 'events'), pick(tables, 'ancients'), pick(tables, 'gameplay_ui'),

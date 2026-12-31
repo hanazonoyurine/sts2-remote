@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 顶栏数字字体与药水栏底框进一步对齐游戏：按游戏 `MegaLabel.RefreshFont` / `FontControlUtils` 的语言字体替换逻辑，中文（`zhs`）下血量、金币、楼层数字改用 `Noto Sans Mono CJK SC Regular`（对应 `FontVariation` 缩放 0.95，网页 15.2px、无额外字距、常规字重），英文等未替换语言保持 Kreon Bold + 1px 字距，并修正血量上限/分隔符被强制 Regular 的问题；药水栏底框按原版 `top_bar_char_backdrop` 还原 9px 切角、外框色 `#375664`、内描边 `#0c1317` 与底色 `#141f25`，继续用多边形绘制避免快速模式缩放接缝。
+
 - 顶栏图标与文字布局对齐游戏 `top_bar.tscn`：顶栏左右内边距按 `LeftAlignedStuff` / `RightAlignedStuff` 改为左 4、右 8px；生命图标框缩为 26.5×20.4px、标签最小宽 40px，金币项按 `TopBarGold` 结构增加 15px 占位（Spacer）并改 2px 间距、图标框 27×22.5px、标签最小宽 40px，药水容器最小宽 70px；楼层与 Boss 合入同一个 `RoomIcons` 组（组间距 3px，楼层与 Boss 间不再套顶栏项 12px 间距），还原房间图标左右边距 2.5/1.5px、楼层图标 -0.8px 负边距与 -0.75px 上移、Boss 上移 1px 与右侧 2px 边距、角色头像上移 1px；生命、金币、楼层数字改用原版 Kreon Bold 字体并加 1px 字距。
 
 - 还原进阶 10 第三幕双 Boss 的顶栏显示：Mod 的 `run` 状态新增 `second_boss_id`（本幕第二 Boss 遭遇战 ID）与 `boss_ids`（本幕 Boss 顺序列表）；网页端按游戏 `NTopBarBossIcon` 实现：双 Boss 时主头像显示第一 Boss，第二 Boss 按原版 `second_boss_icon.tscn` 叠加并位于主头像下层（主图标 `Icon` 在容器中被纵向拉高为 44×84、纹理居中占 44×44，第二头像在其内部 `Position=(30,22)`，因此相对主头像框向右 30、向下 2 游戏像素，网页按 0.5 倍为 +15,+1），按原版 `boss_map_point_placeholder` 着色器把第二头像染成当前幕已走/未走地图颜色的半透明灰度剪影；悬停或点按显示 `DOUBLE_BOSS` 组合提示（如「实验体 & 永世沙漏」及「在这个阶段的终点，将会和……战斗。」）。到达第一 Boss 节点后改为只显示第二 Boss 的完整彩色头像与单 Boss 提示；Boss 房间内顶栏图标隐藏，第二 Boss 房的房间图标改用第二 Boss 头像，地图上的两个 Boss 节点也分别显示对应 Boss 图标。
