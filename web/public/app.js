@@ -8650,11 +8650,13 @@ function relicIconHtml(relicId) {
 
 function renderChest() {
   const ch = state.chest || {};
+  const opened = !!ch.is_opened;
+  // 未打开宝箱时游戏不显示横幅和遗物（CurrentRelics 在进房时就已生成，不能直接拿来渲染）；
+  // 点「打开宝箱」进入 is_opened 后才显示标题「里面有什么？」和遗物选项。
+  const options = opened ? (ch.relic_options || []) : [];
   // Mod 的 has_relic_been_claimed 在未领取时也会是 true（它按 UI 按钮是否存在判断），
   // 以“宝箱里的遗物是否已经出现在已拥有遗物里”为准。
-  const options = ch.relic_options || [];
-  // 宝箱打开后：未领取时 relic_options 非空，领取后游戏会清空选项。
-  const claimed = !!ch.is_opened && !options.length;
+  const claimed = opened && !options.length;
   const relics = options.map((r) => optionHtml(
     r.index, r.name, '',
     { action: 'choose_treasure_relic', option_index: r.index },
@@ -8664,11 +8666,11 @@ function renderChest() {
   )).join('');
   return `
     <div class="panel">
-      ${gameBannerHtml(t('TREASURE_BANNER', '里面有什么？'))}
-      ${!ch.is_opened ? `<div class="col">${optionBtn('open_chest', '打开宝箱')}</div>` : ''}
-      ${relics ? `<div class="col">${relics}</div>` : ''}
+      ${opened ? gameBannerHtml(t('TREASURE_BANNER', '里面有什么？')) : ''}
+      ${!opened ? `<div class="col">${optionBtn('open_chest', '打开宝箱')}</div>` : ''}
+      ${opened && relics ? `<div class="col">${relics}</div>` : ''}
     </div>
-    ${has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: claimed ? t('PROCEED_BUTTON', '前进') : '跳过', disabled: busy }) : ''}`;
+    ${opened && has('proceed') ? gameProceedButtonHtml({ act: 'proceed', label: claimed ? t('PROCEED_BUTTON', '前进') : '跳过', disabled: busy }) : ''}`;
 }
 
 function renderRelicSelection() {
