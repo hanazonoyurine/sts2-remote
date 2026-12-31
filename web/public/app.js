@@ -8608,9 +8608,18 @@ function renderRest() {
     o.index, o.title || o.option_id, o.description,
     { action: 'choose_rest_option', option_index: o.index }, !o.is_enabled
   )).join('');
+  // 移动端休息处把“继续前进”做成普通选项，并单独占一个面板边框（与奖励界面的跳过/前进一致），
+  // 不再显示右下角前进箭头；桌面端保持原样。
+  const mobileProceedOption = mobileUiMode() && canGo
+    ? optionBtn('proceed', t('PROCEED_BUTTON', '继续前进'), { payload: { action: 'proceed' } })
+    : '';
+  const mobileProceedPanel = mobileProceedOption ? `<div class="panel"><div class="col">${mobileProceedOption}</div></div>` : '';
+  const footer = canGo && !mobileProceedOption
+    ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED_BUTTON', '继续前进'), disabled: busy })
+    : '';
   return `<div class="panel"><h3>${t('PROMPT', '我该做什么呢？')}</h3>
     ${opts ? `<div class="col">${opts}</div>` : (canGo ? '' : '<div class="col"><span class="empty">没有选项</span></div>')}
-  </div>${canGo ? gameProceedButtonHtml({ act: 'proceed', label: t('PROCEED_BUTTON', '继续前进'), disabled: busy }) : ''}`;
+  </div>${mobileProceedPanel}${footer}`;
 }
 
 /* 遗物 ID → 图标文件名：默认取小写，个别遗物图标带角色后缀或特殊命名 */
