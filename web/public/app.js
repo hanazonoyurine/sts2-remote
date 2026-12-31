@@ -1540,24 +1540,45 @@ function powerAmount(x) {
 }
 
 /* buff 药丸：玩家和敌人共用；图标模式下只留图标 + 层数，图标缺失时退回名字 */
-function resolvePowerDescriptionText(desc, x) {
+/* 旧版 Mod 的 description 取的是 PowerModel.Description（静态通用文案，可能写死 150 之类），
+   而游戏内实际悬停的是 PowerModel.HoverTips：有 smartDescription 时用实时 Amount/OwnerName 填入。
+   这里兼容旧 Mod：识别出仍是通用文案且存在 smartDescription 时，按实时状态还原成智能文案。 */
+function resolvePowerDescriptionText(desc, x, ownerInfo) {
   const raw = String(desc || '');
-  if (raw.indexOf('{') < 0) return raw;
+  const pid = String((x && x.power_id) || '').toUpperCase();
+  const dumb = pid && GLOSSARY_LOCALE ? GLOSSARY_LOCALE[pid + '.description'] : null;
+  const smart = pid && GLOSSARY_LOCALE ? GLOSSARY_LOCALE[pid + '.smartDescription'] : null;
+  let text = raw;
+  if (typeof dumb === 'string' && typeof smart === 'string' && smart && raw === dumb) {
+    const amt = x && x.amount != null ? x.amount : 1;
+    const players = (state && state.combat && Array.isArray(state.combat.players)) ? state.combat.players.length : 1;
+    const resolved = relicResolveTemplate(smart, {
+      Amount: amt,
+      DisplayAmount: x && x.display_amount != null ? x.display_amount : amt,
+      OwnerName: (ownerInfo && ownerInfo.name) || '',
+      OnPlayer: !!(ownerInfo && ownerInfo.isPlayer),
+      IsMultiplayer: !!(state && state.multiplayer),
+      PlayerCount: Math.max(1, Number(players) || 1),
+    }, 0);
+    // 只有占位符全部能还原时才采用；缺变量的智能文案保持原样，避免露出 {Block} 之类模板
+    if (resolved && resolved.indexOf('{') < 0 && resolved.indexOf('}') < 0) text = resolved;
+  }
+  if (text.indexOf('{') < 0) return text;
   const char = String((state && state.run && state.run.character_id) || '').toLowerCase();
   const amount = x && x.amount != null ? x.amount : 1;
-  return relicResolveTemplate(raw, {
+  return relicResolveTemplate(text, {
     energyPrefix: char || 'colorless',
     Amount: amount,
   }, 0);
 }
 
-function powerChip(x) {
+function powerChip(x, ownerInfo) {
   const name = esc(x.name || x.power_id);
   const amt = powerAmount(x);
   const showAmt = amt != null;
   const ico = powerIcon(x.power_id);
   const cls = 'chip power' + (ico ? ' ico-only' : '') + (ico && !showAmt ? ' solo' : '');
-  const desc = resolvePowerDescriptionText(x.description, x);
+  const desc = resolvePowerDescriptionText(x.description, x, ownerInfo);
   const pid = String(x.power_id || '').toUpperCase();
   const debuffCls = x.is_debuff ? ' is-debuff' : '';
   return `<span class="${cls}" tabindex="0" data-tip-kind="effect"${pid ? ` data-tip-decl="power:${esc(pid)}"` : ''} data-tip-title="${name}" data-tip-desc="${esc(desc)}">${ico ? `<img src="${ico}" alt="" onerror="this.remove();this.parentNode.classList.remove('ico-only','solo')" />` : ''}<span class="pn">${name}</span>${showAmt ? `<b class="pv${debuffCls}">${amt}</b>` : ''}</span>`;
@@ -8509,7 +8530,7 @@ function renderCombat() {
       ...(pendingCard.combat_card_id != null ? { card_cid: pendingCard.combat_card_id } : {}),
     } : null;
     const act = targetPayload ? `data-act='${esc(JSON.stringify(targetPayload))}'` : '';
-    const ep = (e.powers || []).map(powerChip).join('');
+    const ep = (e.powers || []).map((pw) => powerChip(pw, { name: e.name || '', isPlayer: false })).join('');
     return `
       <div class="${cls}" data-eindex="${e.index}" ${act}>
         <div class="enemy-top">
@@ -8577,7 +8598,10 @@ function renderCombat() {
     if (threat.lethal) threatChips.push('<span class="chip hot">⚠ 直接结束会死</span>');
   }
 
-  const powers = (p.powers || []).map(powerChip).join('');
+  const powers = (p.powers || []).map((pw) => powerChip(pw, {
+    name: (state.run && state.run.character_name) || p.name || '',
+    isPlayer: true,
+  })).join('');
   const pileBar = ['draw', 'exhaust']
     .filter(kind => kind !== 'exhaust' || pileTotal(pileGroups(kind)) > 0)
     .map(pileButtonHtml).join('');

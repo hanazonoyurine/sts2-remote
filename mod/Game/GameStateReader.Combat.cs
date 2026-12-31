@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
@@ -494,7 +495,7 @@ internal static partial class GameStateReader
                     ["amount"] = TryRead(() => (int?)power.Amount, null),
                     ["display_amount"] = TryRead(() => (int?)power.DisplayAmount, null),
                     ["is_debuff"] = TryRead(() => power.TypeForCurrentAmount == PowerType.Debuff, false),
-                    ["description"] = TryRead(() => power.Description.GetFormattedText(), "")
+                    ["description"] = ReadCreaturePowerDescription(power)
                 });
             }
         }
@@ -503,6 +504,28 @@ internal static partial class GameStateReader
             // ignore powers that cannot be read while combat is transitioning
         }
         return result.ToArray();
+    }
+
+    // 能力挂在生物身上时，游戏 NPower 的悬停提示使用 PowerModel.HoverTips：
+    // 有 smartDescription 的能力会填入实时 Amount / OwnerName 等变量；直接读 Description 只是静态通用文案
+    // （例如 PLOW_POWER 写死 150，进阶加成后实际 Amount 为 160）。这里复用同一套 HoverTips，保证与游戏内一致。
+    private static string ReadCreaturePowerDescription(PowerModel power)
+    {
+        try
+        {
+            foreach (var hoverTip in power.HoverTips)
+            {
+                if (hoverTip is HoverTip tip && !string.IsNullOrEmpty(tip.Description))
+                {
+                    return tip.Description;
+                }
+            }
+        }
+        catch
+        {
+            // fall back to the static description below
+        }
+        return TryRead(() => power.Description.GetFormattedText(), "");
     }
 
     private static object[] BuildEnemyIntents(Creature enemy)
