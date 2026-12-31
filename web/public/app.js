@@ -8525,13 +8525,13 @@ function renderReward() {
   const proceedAction = hasRemainingRewards && skipAllAvailable ? 'skip_rewards' : (hasRemainingRewards ? 'resolve_rewards' : 'collect_rewards_and_proceed');
   const proceedLabel = hasRemainingRewards ? '全部跳过' : '前进';
   const proceedAct = hasRemainingRewards && !skipAllAvailable ? { action: 'resolve_rewards', option_index: -1 } : { action: proceedAction };
-  // 移动端奖励主界面把“跳过”做成普通选项（与选牌面板的“跳过”一致），并单独占一个面板边框，
-  // 不再显示右下角前进箭头；全部领完后仍沿用原来的“前进”箭头。
-  const mobileSkipOption = mobileUiMode() && hasRemainingRewards && canSkip && items && !cards && !alts
-    ? optionBtn(proceedAction, '跳过', { payload: proceedAct })
+  // 移动端奖励主界面把“跳过/前进”做成普通选项（与选牌面板的“跳过”一致），并单独占一个面板边框，
+  // 不再显示右下角前进箭头。
+  const mobileActionOption = mobileUiMode() && canSkip && !cards && !alts
+    ? optionBtn(proceedAction, hasRemainingRewards ? '跳过' : '前进', { payload: proceedAct })
     : '';
-  const mobileSkipPanel = mobileSkipOption ? `<div class="panel"><div class="col">${mobileSkipOption}</div></div>` : '';
-  const footer = cards || !canSkip || mobileSkipOption ? '' : gameProceedButtonHtml({
+  const mobileActionPanel = mobileActionOption ? `<div class="panel"><div class="col">${mobileActionOption}</div></div>` : '';
+  const footer = cards || !canSkip || mobileActionOption ? '' : gameProceedButtonHtml({
     act: proceedAct, label: proceedLabel, disabled: busy,
   });
   const cardSkipBtns = has('skip_reward_cards') && !alts ? optionBtn('skip_reward_cards', '跳过') : '';
@@ -8542,7 +8542,7 @@ function renderReward() {
 
   return `
     ${items ? `<div class="panel"><h3>${t('COMBAT_REWARD_HEADER_LOOT', '搜刮！')}</h3><div class="col">${items}</div></div>` : ''}
-    ${mobileSkipPanel}
+    ${mobileActionPanel}
     ${cardPanel}
     ${footer}
   `;
