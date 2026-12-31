@@ -1272,9 +1272,9 @@ button.game-proceed:focus-visible:not(:disabled) {
 }
 .hud .boss-ico .ico.boss { z-index: 1; }
 /* 药水栏位：桌面在顶栏，手机在底栏；槽位 60×60→30×30，药水本体在槽内缩放 0.9→27×27，空槽 52×52→26×26 */
-/* 药水栏底框：游戏 PotionContainer 用 top_bar_char_backdrop 做 NinePatch（四边 32 逻辑像素）
-   铺在药水后面，0.5 倍即 16px 九宫格；容器高 80→40 且上下留白 4/8，底框实际高 68→34，
-   药水组左右留白 18/19→9/9.5、槽间距 2→1。桌面顶栏与移动端底栏共用。 */
+/* 药水栏底框：原版 top_bar_char_backdrop 九宫格 32px，0.5 倍即 16px；
+   形状是简单切角深色面板。原先用 border-image 切片，快速模式顶栏整体 scale() 缩放时
+   切片边界会出现网格接缝，现改用切角多边形绘制，缩放后依然锐利无接缝。 */
 .item.potions {
   position: relative;
   display: inline-flex;
@@ -1285,14 +1285,24 @@ button.game-proceed:focus-visible:not(:disabled) {
   flex: 0 0 auto;
   isolation: isolate;
 }
-.item.potions::before {
+.item.potions::before,
+.item.potions::after {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 16px solid transparent;
-  border-image: var(--topbar-frame-url) 32 fill / 16px / 0 stretch;
   pointer-events: none;
+}
+.item.potions::before {
+  inset: 0;
+  z-index: -2;
+  background: #2a424c;
+  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+}
+.item.potions::after {
+  inset: 2px;
+  z-index: -1;
+  background: #0f181d;
+  box-shadow: inset 0 0 0 2px #0b1014;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 .potion-slot { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: 0 0 auto; position: relative; }
 .potion-slot img { width: 27px; height: 27px; object-fit: contain; display: block; transition: transform .12s ease; transform-origin: center; }
