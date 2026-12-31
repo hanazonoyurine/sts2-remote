@@ -8208,16 +8208,26 @@ function renderCombat() {
   if (!c) return renderFallback(state);
   const ending = !!endingTurn;
   const p = c.player || {};
-  const ready = c.action_readiness && c.action_readiness.can_use_combat_actions;
-  const playReady = c.action_readiness && c.action_readiness.can_play_card != null
-    ? !!c.action_readiness.can_play_card
+  const readiness = c.action_readiness || {};
+  const ready = readiness.can_use_combat_actions;
+  const playReady = readiness.can_play_card != null
+    ? !!readiness.can_play_card
     : !!ready;
-  const canPlay = !ending && (c.action_readiness && c.action_readiness.can_play_card != null
-    ? playReady
-    : has('play_card') && !!ready);
   const hand = c.hand || [];
   const handSelection = c.hand_selection && typeof c.hand_selection === 'object' ? c.hand_selection : null;
   const selectingHand = !!handSelection;
+  // 上一张牌的动画还在播放时，Mod 的 can_play_card 会因为 game_action_running 暂时变成 false，
+  // 但游戏仍允许把后续手牌排入出牌队列（play_card 走 CanQueuePlayCard）。只放宽这一种动画占用状态，
+  // 其余如暂停、选牌、已结束回合、玩家操作禁用等仍保持手牌锁定。
+  const queueWhileAnimating = readiness.reason === 'game_action_running'
+    && readiness.combat_in_progress !== false
+    && readiness.combat_over_or_ending !== true
+    && readiness.player_actions_disabled !== true
+    && readiness.is_paused !== true
+    && readiness.local_ready_to_end_turn !== true;
+  const canPlay = !ending && !selectingHand && (readiness.can_play_card != null
+    ? (playReady || queueWhileAnimating)
+    : has('play_card') && !!ready);
   const visibleHand = selectingHand ? hand : hand.filter((card) => !isCardPendingPlay(card));
   const enemies = c.enemies || [];
 

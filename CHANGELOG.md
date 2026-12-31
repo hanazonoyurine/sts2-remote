@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 修复网页端战斗出牌排队失效、打出一张牌后必须等动画结束才能继续点牌的问题：上一张牌动画播放期间 `combat.action_readiness.can_play_card` 会因 `game_action_running` 变成 `false`，此前渲染逻辑据此把剩余手牌全部禁用并移除点击入口；现仅在 `game_action_running` 且战斗仍允许排队（未暂停/未选牌/未结束回合/未禁用操作）时继续允许可打出的手牌入队，同时保留其他状态的禁用逻辑。
+
 ### 新增
 
 - 移动端奖励主界面把「跳过/前进」统一改为普通选项：在奖励选项面板下方单独用一个面板边框显示与其他选项一致的「跳过」按钮（剩余奖励时触发 `skip_rewards`，无该动作时回退 `resolve_rewards`）或「前进」按钮（全部领完后触发 `collect_rewards_and_proceed`），与奖励选项分成两个边框，不再显示右下角 `NProceedButton` 箭头；桌面端表现保持不变。
