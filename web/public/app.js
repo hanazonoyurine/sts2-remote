@@ -3815,14 +3815,14 @@ function gameToolsHtml() {
   // 地图/牌组：只在加载了存档/对局后显示
   const runLoaded = !!(state && state.run);
   const runTools = runLoaded
-    ? (blitz ? '' : `<button class="ghost tool" data-sheet="map" ${mapReady ? '' : 'disabled'} data-tip-title="地图" aria-label="地图"><img src="${iconUrl('icons/icon_map.png')}" alt="" /></button>`)
-      + `<button class="ghost tool" data-sheet="deck" ${deckReady ? '' : 'disabled'} data-tip-title="牌组" aria-label="牌组，${deckCount} 张"><img src="${iconUrl('icons/icon_deck.png')}" alt="" />${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
+    ? (blitz ? '' : `<button class="ghost tool" data-sheet="map" ${mapReady ? '' : 'disabled'}${staticGameTipAttrs('MAP')} aria-label="地图"><img src="${iconUrl('icons/icon_map.png')}" alt="" /></button>`)
+      + `<button class="ghost tool" data-sheet="deck" ${deckReady ? '' : 'disabled'}${staticGameTipAttrs('DECK')} aria-label="牌组，${deckCount} 张"><img src="${iconUrl('icons/icon_deck.png')}" alt="" />${deckCount > 0 ? `<span class="deck-count" aria-hidden="true">${deckCount}</span>` : ''}</button>`
     : '';
   // 主菜单选项区已有「设置」；游戏未启动时由离线页负责启动，顶栏/底栏不再显示设置按钮。
   const hideSettingsButton = !state || state.screen === 'MAIN_MENU' || !running;
   const settingsButton = hideSettingsButton
     ? ''
-    : `<button class="ghost tool settingstool ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}" data-tip-title="设置"><img src="${iconUrl('icons/icon_settings.png')}" alt="设置" /></button>`;
+    : `<button class="ghost tool settingstool ${settingsOpen ? 'on' : ''}" data-settings="1" aria-haspopup="dialog" aria-expanded="${settingsOpen}"${staticGameTipAttrs('SETTINGS')}><img src="${iconUrl('icons/icon_settings.png')}" alt="设置" /></button>`;
   return runTools + `<div class="settings-wrap">${settingsButton}</div>`;
 }
 
@@ -4306,6 +4306,28 @@ function resolvedUnknownRoomType() {
   return null;
 }
 
+/* 顶栏当前房间图标提示：对齐 NTopBarRoomIcon.GetHoverTipPrefixForRoomType。
+   按地图节点类型（不是界面/战斗房型）取 static_hover_tips 的 ROOM_*；? 节点再按进入后还原的房型取 ROOM_UNKNOWN_*。 */
+function roomHoverTipKey() {
+  const type = currentRoomType();
+  if (!type) return 'ROOM_MAP';
+  if (type === 'Unknown') {
+    const actual = resolvedUnknownRoomType();
+    return ({
+      Elite: 'ROOM_UNKNOWN_ELITE', Monster: 'ROOM_UNKNOWN_ENEMY', Treasure: 'ROOM_UNKNOWN_TREASURE',
+      Shop: 'ROOM_UNKNOWN_MERCHANT', Event: 'ROOM_UNKNOWN_EVENT',
+    })[actual] || 'ROOM_UNKNOWN_EVENT';
+  }
+  return ({
+    Shop: 'ROOM_MERCHANT', Treasure: 'ROOM_TREASURE', RestSite: 'ROOM_REST', Monster: 'ROOM_ENEMY',
+    Elite: 'ROOM_ELITE', Boss: 'ROOM_BOSS', Ancient: 'ROOM_ANCIENT',
+  })[type] || 'ROOM_MAP';
+}
+
+function roomHudTipAttrs() {
+  return staticGameTipAttrs(roomHoverTipKey());
+}
+
 /* 先古之民小头像：来自游戏 images/ui/run_history/<id>.png（85×85） */
 const ANCIENT_AVATAR_FILES = {
   darv: 'icons/ancient_avatar_darv.png?v=2',
@@ -4377,9 +4399,9 @@ function renderPotionItem() {
   const run = state && state.run;
   const potions = (run && run.potions) || [];
   if (!potions.length) return '';
-  return `<div class="item potions" data-tip-title="药水">${potions.map((p, i) => {
+  return `<div class="item potions">${potions.map((p, i) => {
     if (!p || !p.occupied) {
-      return `<span class="potion-slot is-empty" data-tip-title="空药水栏"><img src="${iconUrl('icons/potion_empty.png')}" alt="" /></span>`;
+      return `<span class="potion-slot is-empty"${staticGameTipAttrs('POTION_SLOT')}><img src="${iconUrl('icons/potion_empty.png')}" alt="" /></span>`;
     }
     const pid = String(p.potion_id || '').toLowerCase();
     const pname = esc(p.name || '药水');
@@ -4875,6 +4897,53 @@ function renderRelicModal() {
   syncOverlayStack();
 }
 
+/* 顶栏角色头像提示：对齐 AscensionHelper.GetPortraitHoverTip。
+   标题只是角色名；正文依次为游戏模式行（标准/极速/每日/恐惧，未知或多人按原版模板包装）、
+   进阶标题 + 1..N 级进阶名列表（恐惧模式改列 4 条规则）、以及每日/自定义对局的成就锁定提示。 */
+function portraitGameModeLine(run) {
+  const gm = String((run && run.game_mode) || '').toLowerCase();
+  // GameMode 枚举定义内的值（含 None→未知）走原版映射；未定义值才包一层“（Mod）”。
+  const known = { standard: 'standard', daily: 'daily', dread: 'dread', blitz: 'blitz', none: 'unknown' }[gm] || '';
+  let label;
+  if (known) {
+    label = relicResolveTemplate(ASCENSION_LOCALE['PORTRAIT_GAME_MODE.' + known] || '', {}, 0);
+  } else {
+    label = relicResolveTemplate(ASCENSION_LOCALE['PORTRAIT_GAME_MODE.unknown'] || '', {}, 0);
+    label = relicResolveTemplate(ASCENSION_LOCALE.PORTRAIT_GAME_MODE_MODDED || '{gameMode}（Mod）', { gameMode: label }, 0);
+  }
+  if (Array.isArray(run && run.players) && run.players.length > 1) {
+    label = relicResolveTemplate(ASCENSION_LOCALE.PORTRAIT_GAME_MODE_MULTIPLAYER || '{gameMode}，多人', { gameMode: label }, 0);
+  }
+  return relicResolveTemplate(ASCENSION_LOCALE.PORTRAIT_GAME_MODE || '游戏模式：{gameMode}', { gameMode: label }, 0);
+}
+
+function portraitTooltipState(run) {
+  const gm = String((run && run.game_mode) || '').toLowerCase();
+  const asc = Math.max(0, Number(run && run.ascension) || 0);
+  const charId = String((run && run.character_id) || '').toUpperCase();
+  const title = String((run && run.character_name) || CHARACTER_LOCALE[charId + '.title'] || '');
+  const parts = [portraitGameModeLine(run)];
+  if (gm === 'dread') {
+    const rules = ['DREAD_RULE_01', 'DREAD_RULE_02', 'DREAD_RULE_03', 'DREAD_RULE_04']
+      .map((k) => ASCENSION_LOCALE[k] || '').filter(Boolean);
+    if (rules.length) parts.push('[blue]规则：[/blue]\n' + rules.join('\n'));
+  } else if (asc > 0) {
+    const header = relicResolveTemplate(ASCENSION_LOCALE.PORTRAIT_ASCENSION_HEADER || '[gold]进阶{ascension}[/gold]', { ascension: asc }, 0);
+    const titles = [];
+    for (let i = 1; i <= asc; i += 1) {
+      const key = gm === 'blitz' ? ({ 1: '02', 2: '04', 3: '08', 4: '09', 5: '05' }[i] || '00') : String(i).padStart(2, '0');
+      const name = ASCENSION_LOCALE[`LEVEL_${key}.title`] || '';
+      if (name) titles.push('+' + name);
+    }
+    parts.push(header + (titles.length ? '\n' + titles.join('\n') : ''));
+  }
+  if (gm === 'daily' || !!(run && run.is_custom_game)) {
+    const locked = t('ACHIEVEMENTS_LOCKED', '');
+    if (locked) parts.push(locked);
+  }
+  return { title, desc: parts.filter(Boolean).join('\n\n') };
+}
+
 function renderHud() {
   if (!state) {
     if (lastHudHtml !== '') {
@@ -4904,7 +4973,9 @@ function renderHud() {
   const hp = p.current_hp != null ? p.current_hp : run.current_hp;
   const max = p.max_hp != null ? p.max_hp : run.max_hp;
   const bossTop = bossTopBarState(run);
-  const cname = esc(run.character_name || '');
+  const charTip = portraitTooltipState(run);
+  const charTitle = charTip.title || run.character_name || '';
+  const cname = esc(charTitle);
   const cico = charIcon(run.character_id);
   // 顶栏角色头像右下角的进阶徽章：普通/恐惧用火焰，快速模式（blitz）用闪电，和选角界面的进阶图标一致
   const blitzRun = isBlitzRun();
@@ -4914,7 +4985,7 @@ function renderHud() {
     ? iconUrl(ascBlitz ? 'icons/ascension_blitz.png' : 'icons/ascension_fire.png')
     : '';
   const ascBadge = ascIcon
-    ? `<span class="char-asc${ascBlitz ? ' blitz' : ''}" data-tip-title="进阶 ${asc}" aria-label="进阶 ${asc}"><img src="${esc(ascIcon)}" alt="" draggable="false" /><span class="char-asc-num">${asc}</span></span>`
+    ? `<span class="char-asc${ascBlitz ? ' blitz' : ''}" aria-label="进阶 ${asc}"><img src="${esc(ascIcon)}" alt="" draggable="false" /><span class="char-asc-num">${asc}</span></span>`
     : '';
   const bico = bossTop ? bossIcon(bossTop.shownId) : '';
   const bpair = bossTop ? bossHudIcon(bossTop.shownId) : null;
@@ -4923,13 +4994,15 @@ function renderHud() {
   const secOutline = secPair ? secPair.outline : '';
   const floor = run.floor;
   const room = roomIconForHud();
-  const floorTitle = room ? `${room.label} · 第${floor}层` : `第${floor}层`;
+  const roomTip = room ? roomHudTipAttrs() : '';
+  const floorTip = staticGameTipAttrs('FLOOR');
   const potionItem = mobileUiMode() ? '' : renderPotionItem();
-  const roomIco = room ? `<img class="ico room" src="${esc(room.src)}" alt="${esc(room.label)}" />` : '';
+  const roomIco = room ? `<img class="ico room" src="${esc(room.src)}" alt="${esc(room.label)}"${roomTip} />` : '';
   // 快速模式下顶栏由单线地图占据药水右侧的位置，不再单独显示当前房间/楼层/Boss；
   // 原版 NTopBar.Initialize 在 Blitz 下会直接隐藏 Gold 节点，顶栏也不显示金币。
-  const floorItem = blitzRun ? '' : `<div class="item floor" data-tip-title="${esc(floorTitle)}">${roomIco}<img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></div>`;
-  const goldItem = blitzRun ? '' : `<div class="item"><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
+  // 房间图标与楼层在游戏里是两个独立的悬停控件（NTopBarRoomIcon / NTopBarFloorIcon），提示框各自独立。
+  const floorItem = blitzRun ? '' : `<div class="item floor">${roomIco}<span class="floor-part"${floorTip}><img class="ico floor" src="${iconUrl('icons/icon_floor.png')}" alt="" /><span class="num">${floor}</span></span></div>`;
+  const goldItem = blitzRun ? '' : `<div class="item"${staticGameTipAttrs('MONEY_POUCH')}><img class="ico gold" src="${iconUrl('icons/icon_gold.png')}" alt="金币" /><span class="num gold">${run.gold}</span></div>`;
   const showBoss = !blitzRun && bossTop && bossTop.visible;
   const secHtml = (showBoss && secBase)
     ? `<span class="boss-second" aria-hidden="true">${secOutline
@@ -4942,11 +5015,11 @@ function renderHud() {
     : bico ? `<img class="ico boss" src="${bico}" alt="${esc(bossTop.shownName)}" draggable="false" />` : `<span class="num">${esc(bossTop.shownName)}</span>`;
   const bossInner = (secHtml || bpair) ? `<span class="boss-ico">${mainBossHtml}${secHtml}</span>` : mainBossHtml;
   const bossItem = showBoss
-    ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}">${bossInner}</div>`
+    ? `<div class="item boss" data-tip-title="${esc(bossTop.title)}" data-tip-desc="${esc(bossTop.desc)}" data-tip-static="1">${bossInner}</div>`
     : '';
   const html = `${profileItem}
-    <div class="item char" data-tip-title="${cname}">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
-    <div class="item"><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
+    <div class="item char" data-tip-title="${esc(charTitle)}"${charTip.desc ? ` data-tip-desc="${esc(charTip.desc)}"` : ''} data-tip-static="1">${cico ? `<span class="char-avatar"><img class="ico char" src="${cico}" alt="" />${ascBadge}</span>` : `<span class="num">${cname}</span>`}</div>
+    <div class="item"${staticGameTipAttrs('HIT_POINTS')}><img class="ico hp" src="${iconUrl('icons/icon_hp.png')}" alt="生命" /><span class="hpv"><span class="num hp">${hp}</span><span class="dim">/${max}</span></span></div>
     ${goldItem}
     ${potionItem}
     ${floorItem}

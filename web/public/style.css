@@ -1342,6 +1342,7 @@ button.game-proceed:focus-visible:not(:disabled) {
 .hud .dim { color: var(--dim); }
 /* 血量整体红色、不加粗（含 /上限） */
 .hud .hpv, .hud .hpv span { color: var(--game-red); font-weight: 400; }
+.hud .item.floor .floor-part { display: inline-flex; align-items: center; gap: inherit; }
 .hud .item.floor .num { color: #c5dace; }
 /* 原版 TopBar HpLabel/GoldLabel/FloorNumLabel：font 32、outline 12 #192930、阴影 (5,4) alpha .12549。
    网页这组数字统一为 16px（0.5 倍），对应外描边半径 1.5px（2 倍写入 3px）和阴影 (2.5,2)。 */
