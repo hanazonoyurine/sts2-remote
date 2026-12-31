@@ -482,8 +482,8 @@ body.mobile-ui .blitzmap { height: 40px; }
   content: "";
   position: absolute; inset: 0;
   z-index: -1;
-  border: 14px solid transparent;
-  border-image: var(--settings-button-url) 48 fill / 14px / 0 stretch;
+  /* 整图绘制，避免 border-image 在悬停 scale(1.04) 时切片边界出现接缝（分割线） */
+  background: var(--settings-button-url) center / 100% 100% no-repeat;
   filter: brightness(.88) saturate(.95);
   transform-origin: center;
   transition: transform .12s ease, filter .12s ease;
